@@ -22,7 +22,7 @@ test("triage outside alerts: dismiss one, turn the Houston hurricane into an inc
   await page.getByRole("button", { name: /Hurricane watch/ }).click();
   await expect(drawer.getByText(/Tier-2 companies inside: Gulf Elastomers/)).toBeVisible();
   await expect(drawer.getByText("Customers short if it lasts as expected")).toBeVisible();
-  await drawer.getByRole("button", { name: "Open incident for 4 site(s)" }).click();
+  await drawer.getByRole("button", { name: "Open incident for 4 sites" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Hurricane watch/ })).toBeVisible();
   await expect(page.getByText(/Opened from outside alert WX-HOU-01/)).toBeVisible();
   expect(errors).toEqual([]);

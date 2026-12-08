@@ -1,7 +1,7 @@
-part_number,description,uom,criticality,current_revision,unit_cost,shortage_cost_per_unit_day
-GSK-100,Cylinder head gasket,EA,A,C,4.1,12
-BRK-200,Pump mounting bracket,EA,B,B,7.8,
-SEN-300,Oil pressure sensor,EA,A,D,18.5,25
-VLV-400,Coolant control valve,EA,A,A,22.0,40
-HSE-500,Coolant hose assembly,EA,B,E,5.25,
-CLP-600,Hose clamp 32mm,EA,C,A,0.4,
+part_number,description,uom,criticality,current_revision,unit_cost,shortage_cost_per_unit_day,sole_source
+GSK-100,Cylinder head gasket,EA,A,C,4.1,12,
+BRK-200,Pump mounting bracket,EA,B,B,7.8,,
+SEN-300,Oil pressure sensor,EA,A,D,18.5,25,
+VLV-400,Coolant control valve,EA,A,A,22.0,40,
+HSE-500,Coolant hose assembly,EA,B,E,5.25,,yes
+CLP-600,Hose clamp 32mm,EA,C,A,0.4,,

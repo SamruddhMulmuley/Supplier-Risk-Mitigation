@@ -1,1 +1,1 @@
-part_number,description,uom,criticality,current_revision,unit_cost,shortage_cost_per_unit_day
+part_number,description,uom,criticality,current_revision,unit_cost,shortage_cost_per_unit_day,sole_source

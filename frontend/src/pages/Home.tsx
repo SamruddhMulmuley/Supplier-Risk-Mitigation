@@ -185,7 +185,7 @@ function SinceYesterday({ d, onOpen, onPreview }: { d: any; onOpen: (e: any) => 
       </div>
       {c.overdue > 0 && (
         <p className="small" style={{ marginBottom: 0 }}>
-          <span className="sla-late">⏱ {c.overdue} item(s) past response target</span>
+          <span className="sla-late">⏱ {fmt.plural(c.overdue, "item")} past response target</span>
         </p>
       )}
     </Card>

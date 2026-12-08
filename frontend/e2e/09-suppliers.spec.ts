@@ -70,7 +70,7 @@ test("chasing, escalation and reviewing a capacity survey", async ({ page }) => 
   await expect(sen.locator("tr", { hasText: "PO-8800/1" })).toContainText("3 reminders");
   await expect(page.locator(".stat", { hasText: "Escalated to the buyer" })).toContainText("1");
   await page.getByRole("button", { name: /Write 2 to outbox/ }).click();
-  await expect(page.getByText("2 reminder(s) written to the outbox")).toBeVisible();
+  await expect(page.getByText("2 reminders written to the outbox")).toBeVisible();
   await page.locator("tr.clickable", { hasText: "Sensorix" }).first().click();
   await expect(page.locator(".mail-body")).toContainText("PO-8800/1");
   await page.getByRole("button", { name: "Close" }).click();

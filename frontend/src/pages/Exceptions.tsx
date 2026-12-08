@@ -333,6 +333,8 @@ export default function Exceptions() {
                           <div>
                             {e.is_new && <span className="new-tag">NEW</span>}
                             {e.title}
+                            {e.data_gap && <Badge value="data gap" tone="amber" />}
+                            {e.forecast_only && <Badge value="forecast only" tone="gray" />}
                           </div>
                           <div className="muted small">
                             {e.what_changed}
@@ -364,7 +366,7 @@ export default function Exceptions() {
           onClose={() => setBulk(null)}
           submit={async (body) => {
             await api.post("/api/exceptions-bulk", { ...body, action: bulk, item_ids: Array.from(selected) });
-            toast("ok", `${ACT[bulk].title}: ${selected.size} item(s) updated.`);
+            toast("ok", `${ACT[bulk].title}: ${selected.size} item${selected.size === 1 ? "" : "s"} updated.`);
             setSelected(new Set());
             changed();
           }}

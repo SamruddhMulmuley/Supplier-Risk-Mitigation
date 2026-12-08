@@ -17,12 +17,13 @@ from .models import (utcnow, CommodityPrice, CountryRisk, PartCommodity, RiskAle
 # column spec: name -> (type, required)
 TEMPLATES: dict[str, dict[str, tuple[str, bool]]] = {
     "suppliers": {"supplier_code": ("str", True), "name": ("str", True), "country": ("str", False),
-                  "owner": ("str", False)},
+                  "owner": ("str", False), "compliance_status": ("enum:clear|review|blocked", False),
+                  "compliance_screened_on": ("date", False), "compliance_notes": ("str", False)},
     "sites": {"site_code": ("str", True), "supplier_code": ("ref:supplier", True), "name": ("str", True),
               "city": ("str", False), "country": ("str", False), "lat": ("lat", False), "lon": ("lon", False)},
     "parts": {"part_number": ("str", True), "description": ("str", True), "uom": ("str", True),
               "criticality": ("enum:A|B|C", True), "current_revision": ("str", True), "unit_cost": ("float", False),
-              "shortage_cost_per_unit_day": ("float", False)},
+              "shortage_cost_per_unit_day": ("float", False), "sole_source": ("bool", False)},
     "plants": {"plant_code": ("str", True), "name": ("str", True), "receipt_cutoff": ("time", False),
                "inspection_days": ("int", False), "city": ("str", False), "country": ("str", False),
                "lat": ("lat", False), "lon": ("lon", False)},
@@ -41,7 +42,7 @@ TEMPLATES: dict[str, dict[str, tuple[str, bool]]] = {
     "inventory": {"part_number": ("ref:part", True), "plant_code": ("ref:plant", True), "as_of": ("date", True),
                   "usable_qty": ("float", True), "quarantined_qty": ("float", False)},
     "demand": {"part_number": ("ref:part", True), "plant_code": ("ref:plant", True),
-               "demand_date": ("date", True), "qty": ("float", True)},
+               "demand_date": ("date", True), "qty": ("float", True), "firm_qty": ("float", False)},
     "po_lines": {"po_number": ("str", True), "line_number": ("int", True), "part_number": ("ref:part", True),
                  "plant_code": ("ref:plant", True), "site_code": ("ref:site", True), "qty": ("float", True),
                  "uom": ("str", False), "order_date": ("date", False), "commit_date": ("date", False),
@@ -64,7 +65,7 @@ TEMPLATES: dict[str, dict[str, tuple[str, bool]]] = {
     # Batch 6: the wider chain
     "products": {"product_code": ("str", True), "name": ("str", True), "customer": ("str", False),
                  "plant_code": ("ref:plant", True), "build_per_day": ("float", False),
-                 "price_per_unit": ("float", False)},
+                 "price_per_unit": ("float", False), "margin_pct": ("float", False)},
     "bom": {"product_code": ("ref:product", True), "part_number": ("ref:part", True), "qty_per": ("float", True)},
     "tier2": {"site_code": ("ref:site", True), "tier2_code": ("str", True), "tier2_name": ("str", True),
               "material": ("str", True), "part_number": ("ref:part", False), "city": ("str", False),
@@ -229,8 +230,13 @@ def _values(entity: str, r: dict) -> tuple[type, dict]:
         return r[k].id if r.get(k) is not None else None
 
     if entity == "suppliers":
-        return Supplier, {"code": r["supplier_code"], "name": r["name"], "country": r.get("country") or "",
-                          "owner": r.get("owner") or ""}
+        v = {"code": r["supplier_code"], "name": r["name"], "country": r.get("country") or "",
+             "owner": r.get("owner") or ""}
+        # screening is kept when a re-import leaves the columns out or blank
+        for k in ("compliance_status", "compliance_screened_on", "compliance_notes"):
+            if r.get(k) is not None:
+                v[k] = r[k]
+        return Supplier, v
     if entity == "sites":
         v = {"code": r["site_code"], "supplier_id": idof("supplier_code"), "name": r["name"],
              "city": r.get("city") or "", "country": r.get("country") or ""}
@@ -240,7 +246,8 @@ def _values(entity: str, r: dict) -> tuple[type, dict]:
         return Part, {"part_number": r["part_number"], "description": r["description"], "uom": r["uom"],
                       "criticality": r["criticality"], "current_revision": r["current_revision"],
                       "unit_cost": r.get("unit_cost") or 0,
-                      "shortage_cost_per_unit_day": r.get("shortage_cost_per_unit_day")}
+                      "shortage_cost_per_unit_day": r.get("shortage_cost_per_unit_day"),
+                      **({"sole_source": r["sole_source"]} if r.get("sole_source") is not None else {})}
     if entity == "plants":
         v = {"code": r["plant_code"], "name": r["name"]}
         if r.get("receipt_cutoff") is not None:
@@ -273,7 +280,7 @@ def _values(entity: str, r: dict) -> tuple[type, dict]:
                                    "quarantined_qty": r.get("quarantined_qty") or 0}
     if entity == "demand":
         return DemandLine, {"part_id": idof("part_number"), "plant_id": idof("plant_code"),
-                            "demand_date": r["demand_date"], "qty": r["qty"]}
+                            "demand_date": r["demand_date"], "qty": r["qty"], "firm_qty": r.get("firm_qty")}
     if entity == "po_lines":
         return POLine, {"po_number": r["po_number"], "line_number": r["line_number"],
                         "part_id": idof("part_number"), "plant_id": idof("plant_code"), "site_id": idof("site_code"),
@@ -307,7 +314,8 @@ def _values(entity: str, r: dict) -> tuple[type, dict]:
     if entity == "products":
         return Product, {"code": r["product_code"], "name": r["name"], "customer": r.get("customer") or "",
                          "plant_id": idof("plant_code"), "build_per_day": r.get("build_per_day"),
-                         "price_per_unit": r.get("price_per_unit")}
+                         "price_per_unit": r.get("price_per_unit"),
+                         **({"margin_pct": r["margin_pct"]} if r.get("margin_pct") is not None else {})}
     if entity == "bom":
         return BomLine, {"product_id": idof("product_code"), "part_id": idof("part_number"), "qty_per": r["qty_per"]}
     if entity == "tier2":
@@ -415,7 +423,7 @@ def analyse(db: Session, entity: str, content: str) -> dict:
     rows = []
     seen: dict[str, int] = {}
     if missing_cols:
-        return {"entity": entity, "header_errors": [f"missing required column(s): {', '.join(missing_cols)}"],
+        return {"entity": entity, "header_errors": [f"missing required column{'' if len(missing_cols) == 1 else 's'}: {', '.join(missing_cols)}"],
                 "unknown_columns": unknown_cols, "rows": [], "counts": {"error": 0}}
     for n, raw in enumerate(reader, start=2):  # line 1 = header
         raw = {(k or "").strip(): v for k, v in raw.items()}
@@ -448,6 +456,15 @@ def analyse(db: Session, entity: str, content: str) -> dict:
             for k in ("build_per_day", "price_per_unit"):
                 if parsed.get(k) is not None and parsed[k] < 0:
                     errors.append(f"{k}: cannot be negative")
+        if entity == "demand" and parsed.get("firm_qty") is not None:
+            if parsed["firm_qty"] < 0:
+                errors.append("firm_qty: cannot be negative")
+            elif parsed.get("qty") is not None and parsed["firm_qty"] > parsed["qty"]:
+                errors.append("firm_qty: is more than qty (qty is the total: firm orders plus forecast)")
+        if entity == "products" and parsed.get("margin_pct") is not None and not -100 <= parsed["margin_pct"] <= 100:
+            errors.append("margin_pct: must be between -100 and 100")
+        if entity == "suppliers" and parsed.get("compliance_status") and parsed.get("compliance_screened_on") is None:
+            errors.append("compliance_screened_on: required when compliance_status is given")
         if entity == "site_closures" and parsed.get("start_date") and parsed.get("end_date") \
                 and parsed["end_date"] < parsed["start_date"]:
             errors.append("end_date: is before start_date")

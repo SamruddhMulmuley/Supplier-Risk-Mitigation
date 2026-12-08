@@ -12,6 +12,23 @@ import { SupplierPortalCard } from "./SupplierWork";
 import { ActionsTable, NewActionModal } from "./Actions";
 import { AssessmentView, ReviewBadge } from "./Assessments";
 
+const COMPLIANCE_TONE: Record<string, "green" | "amber" | "red" | "gray"> = {
+  clear: "green",
+  review: "amber",
+  blocked: "red",
+  overdue: "amber",
+  not_screened: "gray",
+};
+
+/** Trade-compliance screening (denied-party lists, forced-labour laws, conflict minerals). */
+export function ComplianceBadge({ c }: { c: any }) {
+  if (!c) return null;
+  const title = [c.screened_on && `Screened ${fmt.date(c.screened_on)}`, c.rescreen_due && `re-screen by ${fmt.date(c.rescreen_due)}`, c.notes]
+    .filter(Boolean)
+    .join(" · ");
+  return <Badge value={c.label} tone={COMPLIANCE_TONE[c.state] ?? "gray"} title={title || undefined} />;
+}
+
 export default function Suppliers() {
   const { data, error } = useLoad<SupplierRow[]>("/api/suppliers");
   const nav = useNavigate();
@@ -40,6 +57,7 @@ export default function Suppliers() {
               {th("approved_sources", "Approved sources", "num")}
               {th("critical_parts", "Crit. A parts", "num")}
               {th("assessed_risk", "Assessed risk")}
+              <th>Compliance</th>
               <th>Evidence confidence</th>
               {th(
                 "next_review_due",
@@ -74,7 +92,7 @@ export default function Suppliers() {
           <tbody>
             {!data && (
               <tr>
-                <td colSpan={12}>
+                <td colSpan={13}>
                   <Skeleton />
                 </td>
               </tr>
@@ -93,6 +111,9 @@ export default function Suppliers() {
                 <td>
                   {s.assessed_risk ? <Badge value={s.assessed_risk} /> : <span className="muted">not assessed</span>}{" "}
                   {s.overridden && <Badge value="overridden" tone="amber" title={`Suggested ${s.suggested_risk}`} />}
+                </td>
+                <td>
+                  <ComplianceBadge c={s.compliance} />
                 </td>
                 <td>{s.evidence_confidence ? <Badge value={s.evidence_confidence} tone="gray" /> : "—"}</td>
                 <td>
@@ -135,10 +156,10 @@ export function SupplierProfile() {
             <Link to="/suppliers">Suppliers</Link> / {s.code}
           </div>
           <h1>
-            {s.name} <Badge value={s.status} />
+            {s.name} <Badge value={s.status} /> <ComplianceBadge c={s.compliance} />
           </h1>
           <p>
-            {s.country} · owner {s.owner} · {s.sites.length} site(s)
+            {s.country} · owner {s.owner} · {fmt.plural(s.sites.length, "site")}
           </p>
         </div>
         <label className="small">
@@ -152,6 +173,21 @@ export function SupplierProfile() {
           </select>
         </label>
       </div>
+      {s.compliance && s.compliance.state !== "clear" && (
+        <div className={`review-banner ${s.compliance.state === "blocked" ? "overdue" : "due_soon"}`}>
+          <ComplianceBadge c={s.compliance} />
+          <span>
+            {s.compliance.state === "blocked"
+              ? "Do not place new orders: this supplier is blocked by trade-compliance screening, and it does not count as a backup."
+              : s.compliance.state === "review"
+                ? "Trade-compliance screening has an open question. Resolve it before relying on this supplier."
+                : s.compliance.state === "overdue"
+                  ? `Trade-compliance screening is out of date (last ${fmt.date(s.compliance.screened_on)}); screen at least yearly.`
+                  : "This supplier has not been screened against denied-party and forced-labour lists."}
+            {s.compliance.notes && <span className="muted"> {s.compliance.notes}.</span>}
+          </span>
+        </div>
+      )}
       {rv.review_status !== "ok" && (
         <div className={`review-banner ${rv.review_status}`}>
           <ReviewBadge status={rv.review_status} due={rv.next_review_due} days={rv.days_to_review} />

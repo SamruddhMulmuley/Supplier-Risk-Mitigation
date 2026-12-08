@@ -2190,7 +2190,8 @@ export interface paths {
         };
         /**
          * V1 Shortages
-         * @description Parts projected to run short in the next 28 days, largest revenue at risk first.
+         * @description Parts projected to run short in the next 28 days, largest revenue at risk first; shortages that rest
+         *     on missing data (data_gap) come last.
          */
         get: operations["v1_shortages_api_v1_shortages_get"];
         put?: never;
@@ -2675,6 +2676,23 @@ export interface components {
             /** Entity Type */
             entity_type: string;
         };
+        /** ComplianceOut */
+        ComplianceOut: {
+            /** Label */
+            label: string;
+            /** Notes */
+            notes: string;
+            /** Rescreen Due */
+            rescreen_due: string | null;
+            /** Screened On */
+            screened_on: string | null;
+            /** State */
+            state: string;
+            /** Status */
+            status: string | null;
+            /** Usable */
+            usable: boolean;
+        };
         /** ConnectionIn */
         ConnectionIn: {
             /** Config */
@@ -2870,6 +2888,8 @@ export interface components {
             finished_units_short: number | null;
             /** First Affected */
             first_affected: string | null;
+            /** Margin At Risk */
+            margin_at_risk?: number | null;
             /** Products */
             products: string[];
             /** Revenue At Risk */
@@ -3015,6 +3035,13 @@ export interface components {
             finished_units_short: number | null;
             /** Flags */
             flags: string[];
+            /** Margin At Risk */
+            margin_at_risk?: number | null;
+            /**
+             * Margin Unknown
+             * @default false
+             */
+            margin_unknown: boolean;
             /** Products */
             products: components["schemas"]["ProductImpact"][];
             /** Revenue At Risk */
@@ -3458,6 +3485,10 @@ export interface components {
             finished_units_short: number | null;
             /** First Affected */
             first_affected: string | null;
+            /** Margin At Risk */
+            margin_at_risk?: number | null;
+            /** Margin Pct */
+            margin_pct?: number | null;
             /** Name */
             name: string;
             /** Part Units Short */
@@ -3487,6 +3518,8 @@ export interface components {
             customer: string;
             /** Id */
             id: number;
+            /** Margin Pct */
+            margin_pct?: number | null;
             /** Name */
             name: string;
             /** Plant Code */
@@ -3712,8 +3745,17 @@ export interface components {
             criticality: string;
             /** Customers */
             customers: string[];
+            /** Data Gap */
+            data_gap?: string | null;
             /** Description */
             description: string;
+            /**
+             * Forecast Only
+             * @default false
+             */
+            forecast_only: boolean;
+            /** Margin At Risk */
+            margin_at_risk?: number | null;
             /** Owner */
             owner: string;
             /** Part Number */
@@ -3796,6 +3838,8 @@ export interface components {
             description: string;
             /** Flags */
             flags: components["schemas"]["SpofFlag"][];
+            /** Mitigation */
+            mitigation?: string | null;
             /** Part Id */
             part_id: number;
             /** Part Number */
@@ -3814,6 +3858,11 @@ export interface components {
             severity: string;
             /** Shared Tier2 */
             shared_tier2: string[];
+            /**
+             * Sole Source
+             * @default false
+             */
+            sole_source: boolean;
             /** Sources */
             sources: components["schemas"]["SpofSource"][];
             /** Suppliers */
@@ -3937,10 +3986,20 @@ export interface components {
              * Format: date
              */
             as_of: string;
+            /**
+             * Data Gaps
+             * @default 0
+             */
+            data_gaps: number;
             /** Exceptions High */
             exceptions_high: number;
             /** Incidents Open */
             incidents_open: number;
+            /**
+             * Margin At Risk
+             * @default 0
+             */
+            margin_at_risk: number;
             /** Parts Short */
             parts_short: number;
             /** Parts Short Critical */
@@ -3969,6 +4028,7 @@ export interface components {
             assessed_risk: string | null;
             /** Code */
             code: string;
+            compliance: components["schemas"]["ComplianceOut"];
             /** Country */
             country: string;
             /** Critical Parts */

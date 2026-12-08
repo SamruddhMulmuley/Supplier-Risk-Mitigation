@@ -18,6 +18,7 @@ from .auth import current_user
 from .db import get_db
 from .models import User
 from .xlsx import TYPES, workbook
+from .text import plural
 
 router = APIRouter()
 
@@ -130,7 +131,7 @@ class TableExportIn(BaseModel):
 def export_table(body: TableExportIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     t = S.today()
     note = body.note or f"Exported {t.isoformat()} by {user.username}" + (f" from {body.page}" if body.page else "") \
-        + f" · {len(body.rows)} row(s) as shown on screen"
+        + f" · {plural(len(body.rows), 'row')} as shown on screen"
     content = workbook([{"name": body.title, "title": body.title, "note": note,
                          "columns": [c.model_dump() for c in body.columns], "rows": body.rows}])
     S.audit(db, user.username, "export.table", "table", body.title[:64],

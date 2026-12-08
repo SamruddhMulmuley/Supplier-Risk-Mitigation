@@ -759,24 +759,28 @@ export function Readiness({ br }: { br: any }) {
         >
           <div className="stats">
             <div className="stat">
-              <div className="stat-label">First uncovered day</div>
-              <div className="stat-value">
-                {b.first_uncovered_date
-                  ? `Day ${b.first_uncovered_day}`
-                  : "none"}
+              <div className="stat-label">
+                Time-to-Survive <Help term="tts" />
               </div>
-              <div className="stat-sub">{fmt.date(b.first_uncovered_date)}</div>
+              <div className="stat-value">
+                {b.time_to_survive_days !== null && b.time_to_survive_days !== undefined
+                  ? fmt.plural(b.time_to_survive_days, "day")
+                  : "beyond horizon"}
+              </div>
+              <div className="stat-sub">{b.first_uncovered_date ? `runs out day ${b.first_uncovered_day} · ${fmt.date(b.first_uncovered_date)}` : "no shortage in the horizon"}</div>
             </div>
             <div className="stat">
-              <div className="stat-label">Earliest usable backup receipt</div>
+              <div className="stat-label">
+                Time-to-Recover <Help term="ttr" />
+              </div>
               <div className="stat-value">
-                {b.earliest_backup_usable_day
-                  ? `Day ${b.earliest_backup_usable_day}`
+                {b.time_to_recover_days !== null && b.time_to_recover_days !== undefined
+                  ? fmt.plural(b.time_to_recover_days, "day")
                   : "unknown"}
               </div>
               <div className="stat-sub">
                 {b.earliest_backup_usable_day
-                  ? `${fmt.date(b.earliest_backup_usable_date)} · gated by ${b.gating_constraint}`
+                  ? `backup usable day ${b.earliest_backup_usable_day} · ${fmt.date(b.earliest_backup_usable_date)} · gated by ${b.gating_constraint}`
                   : `missing: ${b.unknown_inputs.join(", ")}`}
               </div>
             </div>
@@ -784,7 +788,7 @@ export function Readiness({ br }: { br: any }) {
               className={`stat ${b.uncovered_days === null ? "amber" : b.uncovered_days ? "red" : "green"}`}
             >
               <div className="stat-label">
-                Uncovered days <Help term="uncovered" />
+                Gap (days) <Help term="uncovered" />
               </div>
               <div className="stat-value">{b.uncovered_days ?? "unknown"}</div>
               <div className="stat-sub">

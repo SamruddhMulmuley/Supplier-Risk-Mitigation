@@ -19,7 +19,7 @@ def _ask(c, q):
 
 def test_which_plants_run_short_next_week_and_why(analyst, viewer):
     d = _ask(viewer, "Which plants run short next week and why?")  # read-only: every role can ask
-    assert d["intent"] == "shortages" and d["understood"][0] == "Next week (Mon 07 Dec - Sun 13 Dec)"
+    assert d["intent"] == "shortages" and d["understood"][0] == "Next week (Mon, Dec 7 to Sun, Dec 13)"
     rows = {(r["part_number"], r["plant_code"]): r for r in d["rows"]}
     assert set(rows) == {("CLP-600", "PLT-B"), ("HSE-500", "PLT-B"), ("GSK-100", "PLT-B")}
     for r in d["rows"]:  # every row is short during the week and says why
@@ -29,7 +29,10 @@ def test_which_plants_run_short_next_week_and_why(analyst, viewer):
     assert any("PO-7710/1 commitment moved" in w for w in rows[("HSE-500", "PLT-B")]["why"])
     assert any(w.startswith("Demand up 300") for w in rows[("GSK-100", "PLT-B")]["why"])
     assert rows[("CLP-600", "PLT-B")]["why"][0] == "No stock count on record: counted as zero"
-    assert d["answer"].startswith("3 part/plant combination(s) run short next week") and "PLT-B" in d["answer"]
+    assert d["answer"].startswith("3 part/plant combinations run short next week") and "PLT-B" in d["answer"]
+    # with no stock count the answer says the shortage may not be real
+    assert "CLP-600 @ PLT-B: may be short (no stock count on record" in d["answer"]
+    assert rows[("CLP-600", "PLT-B")]["data_gap"] is True and rows[("HSE-500", "PLT-B")]["data_gap"] is False
     # same projection as the Parts page
     part = analyst.get(f"/api/parts/{rows[('HSE-500', 'PLT-B')]['part_id']}?plant_id={rows[('HSE-500', 'PLT-B')]['plant_id']}").json()
     assert part["projection"]["first_shortage_date"] == rows[("HSE-500", "PLT-B")]["first_shortage_date"]
@@ -55,7 +58,7 @@ def test_questions_understand_plants_parts_suppliers_and_time(analyst):
 def test_time_windows():
     sat = date(2026, 12, 5)
     w = lambda q: A._window(q, sat, 14)[:3]  # noqa: E731
-    assert w("next week") == (date(2026, 12, 7), date(2026, 12, 13), "Next week (Mon 07 Dec - Sun 13 Dec)")
+    assert w("next week") == (date(2026, 12, 7), date(2026, 12, 13), "Next week (Mon, Dec 7 to Sun, Dec 13)")
     assert w("this week")[:2] == (sat, date(2026, 12, 6))
     assert w("in the next two weeks")[:2] == (sat, date(2026, 12, 18))
     assert w("within 10 days")[1] == date(2026, 12, 14)
@@ -110,9 +113,9 @@ def test_late_rate_is_smoothed_toward_the_average():
 def test_incident_summary_for_leadership(analyst, approver, viewer):
     inc, _, (plants, _, parts) = gasket_outage(analyst)
     s = viewer.get(f"/api/incidents/{inc['id']}/summary").json()
-    assert s["headline"] == "Fire at Acme Monterrey press line: 2 part(s) run short from Fri 11 Dec, $2.2M of sales at risk"
+    assert s["headline"] == "Fire at Acme Monterrey press line: 2 parts run short from Fri, Dec 11, $2.2M of sales at risk"
     sec = {x["key"]: x["text"] for x in s["sections"]}
-    assert "Acme Monterrey Plant 2 (ACME-MTY) of Acme Seals & Stampings is down; restart expected Tue 15 Dec" in sec["happened"]
+    assert "Acme Monterrey Plant 2 (ACME-MTY) of Acme Seals & Stampings is down; restart expected Tue, Dec 15" in sec["happened"]
     assert "BRK-200 @ PLT-A has no other approved source" in sec["impact"] and "Northway Motors" in sec["impact"]
     assert sec["response"].startswith("No response has been decided yet. Suggested for GSK-100 @ PLT-A:")
     assert sec["needed"] == "Needed: a response for the parts that run short."
@@ -123,8 +126,8 @@ def test_incident_summary_for_leadership(analyst, approver, viewer):
                                          "due_date": (TODAY + timedelta(days=2)).isoformat(), "allocated_qty": 200,
                                          "estimated_cost": 900})
     sec = {x["key"]: x["text"] for x in viewer.get(f"/api/incidents/{inc['id']}/summary").json()["sections"]}
-    assert sec["response"].startswith("1 decision(s) recorded: #") and "$900 (proposed)" in sec["response"]
-    assert sec["needed"].startswith("Needed: 1 decision(s) waiting for approval")
+    assert sec["response"].startswith("1 decision recorded: #") and "$900 (proposed)" in sec["response"]
+    assert sec["needed"].startswith("Needed: 1 decision waiting for approval")
     analyst.patch(f"/api/incidents/{inc['id']}", json={"status": "closed"})
     assert viewer.get(f"/api/incidents/{inc['id']}/summary").json()["headline"].endswith(": closed")
     assert viewer.get("/api/incidents/9999/summary").status_code == 404

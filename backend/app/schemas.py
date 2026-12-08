@@ -191,6 +191,16 @@ class ImportsInfo(Strict):
 
 # ------------------------------------------------------------------ master data
 
+class ComplianceOut(Strict):
+    state: str            # clear | review | blocked | not_screened | overdue
+    label: str
+    status: Optional[str]
+    screened_on: Optional[str]
+    rescreen_due: Optional[str]
+    notes: str
+    usable: bool
+
+
 class SupplierRow(Strict):
     id: int
     code: str
@@ -212,6 +222,7 @@ class SupplierRow(Strict):
     otd_request_pct: Optional[float]
     dpm: Optional[float]
     open_actions: int
+    compliance: ComplianceOut
 
 
 class SourceBrief(Strict):
@@ -250,6 +261,7 @@ class ProductOut(Strict):
     plant_code: str
     build_per_day: Optional[float]
     price_per_unit: Optional[float]
+    margin_pct: Optional[float] = None
     revenue_per_day: Optional[float]
     bom: list[BomItem]
 
@@ -266,6 +278,8 @@ class ProductImpact(Strict):
     part_units_short: Optional[float]
     finished_units_short: Optional[float]
     revenue_at_risk: Optional[float]
+    margin_pct: Optional[float] = None
+    margin_at_risk: Optional[float] = None
     first_affected: Optional[str]
     short_of: list[int]
 
@@ -276,6 +290,7 @@ class CustomerImpact(Strict):
     finished_units_short: Optional[float]
     revenue_at_risk: Optional[float]
     revenue_unknown: bool
+    margin_at_risk: Optional[float] = None
     first_affected: Optional[str]
 
 
@@ -284,6 +299,8 @@ class Downstream(Strict):
     customers: list[CustomerImpact]
     finished_units_short: Optional[float]
     revenue_at_risk: Optional[float]
+    margin_at_risk: Optional[float] = None
+    margin_unknown: bool = False
     flags: list[str]
 
 
@@ -318,6 +335,8 @@ class SpofRow(Strict):
     flags: list[SpofFlag]
     score: int
     severity: str
+    sole_source: bool = False
+    mitigation: Optional[str] = None
     products: list[str]
     customers: list[str]
     revenue_per_day: Optional[float]

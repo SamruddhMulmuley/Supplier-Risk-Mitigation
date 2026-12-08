@@ -60,7 +60,7 @@ def users_of(db: Session, part_id: int, plant_id: int) -> list[dict]:
     total = sum(usage) or 1.0
     return [{"product_id": p.id, "code": p.code, "name": p.name, "customer": p.customer,
              "qty_per": b.qty_per, "build_per_day": p.build_per_day, "price_per_unit": p.price_per_unit,
-             "share": u / total, "share_basis": "usage" if known else "even"}
+             "margin_pct": p.margin_pct, "share": u / total, "share_basis": "usage" if known else "even"}
             for (b, p), u in zip(lines, usage)]
 
 
@@ -77,12 +77,15 @@ def downstream(db: Session, part_id: int, plant_id: int, units_short: float,
     for u in users:
         fin = units_short * u["share"] / u["qty_per"] if units_short else 0.0
         rev = fin * u["price_per_unit"] if u["price_per_unit"] is not None else None
+        # margin at risk (Batch 15): what finance counts; None when the price or the margin is unknown
+        mar = rev * u["margin_pct"] / 100 if rev is not None and u.get("margin_pct") is not None else None
         if units_short and u["price_per_unit"] is None:
             flags.append(f"{u['code']} has no price: its revenue at risk is unknown.")
         products.append({**{k: u[k] for k in ("product_id", "code", "name", "customer", "qty_per", "build_per_day",
                                                "price_per_unit")},
                          "share_pct": _r(u["share"] * 100, 1), "part_units_short": _r(units_short * u["share"]),
                          "finished_units_short": _r(fin), "revenue_at_risk": _r(rev),
+                         "margin_pct": u.get("margin_pct"), "margin_at_risk": _r(mar),
                          "first_affected": first_short.isoformat() if first_short and units_short else None,
                          "short_of": [] if not units_short else [part_id]})
     return _summarise(products, flags)
@@ -94,20 +97,24 @@ def _summarise(products: list[dict], flags: list[str]) -> dict:
         c = cust.setdefault(p["customer"] or "(no customer)", {"customer": p["customer"] or "(no customer)",
                                                                  "products": [], "finished_units_short": 0.0,
                                                                  "revenue_at_risk": 0.0, "revenue_unknown": False,
-                                                                 "first_affected": None})
+                                                                 "margin_at_risk": 0.0, "first_affected": None})
         c["products"].append(p["code"])
         c["finished_units_short"] += p["finished_units_short"] or 0
         if p["revenue_at_risk"] is None and p["finished_units_short"]:
             c["revenue_unknown"] = True
         c["revenue_at_risk"] += p["revenue_at_risk"] or 0
+        c["margin_at_risk"] += p.get("margin_at_risk") or 0
         if p["first_affected"] and (c["first_affected"] is None or p["first_affected"] < c["first_affected"]):
             c["first_affected"] = p["first_affected"]
     customers = sorted(cust.values(), key=lambda c: (-c["revenue_at_risk"], c["customer"]))
     for c in customers:
         c["finished_units_short"], c["revenue_at_risk"] = _r(c["finished_units_short"]), _r(c["revenue_at_risk"])
+        c["margin_at_risk"] = _r(c["margin_at_risk"])
     return {"products": products, "customers": customers,
             "finished_units_short": _r(sum(p["finished_units_short"] or 0 for p in products)),
             "revenue_at_risk": _r(sum(p["revenue_at_risk"] or 0 for p in products)),
+            "margin_at_risk": _r(sum(p.get("margin_at_risk") or 0 for p in products)),
+            "margin_unknown": any(p.get("margin_at_risk") is None and p["finished_units_short"] for p in products),
             "flags": list(dict.fromkeys(flags))}
 
 
@@ -124,8 +131,9 @@ def combine(results: Iterable[dict]) -> dict:
                 continue
             cur["short_of"] += p["short_of"]
             if (p["finished_units_short"] or 0) > (cur["finished_units_short"] or 0):
-                for k in ("finished_units_short", "revenue_at_risk", "part_units_short", "qty_per", "share_pct"):
-                    cur[k] = p[k]
+                for k in ("finished_units_short", "revenue_at_risk", "margin_at_risk", "part_units_short", "qty_per",
+                          "share_pct"):
+                    cur[k] = p.get(k)
             if p["first_affected"] and (cur["first_affected"] is None or p["first_affected"] < cur["first_affected"]):
                 cur["first_affected"] = p["first_affected"]
     return _summarise(sorted(by.values(), key=lambda p: p["code"]), flags)
@@ -178,6 +186,25 @@ def _tier2_feeding(links: list[Tier2Link], part_id: int) -> set[str]:
 
 # --------------------------------------------------------------------------- single points of failure
 
+def _mitigation(flags: list[dict]) -> Optional[str]:
+    """The usual way out for each kind of single point (what a sourcing manager would try first)."""
+    keys = {f["key"] for f in flags}
+    if "sole_source" in keys:
+        return ("Sole source: a second supplier is not an option. Hold strategic buffer stock, agree a long-term "
+                "supply agreement with capacity and last-time-buy terms, and ask engineering about a design change.")
+    if "no_ready_source" in keys:
+        return "Finish approving a listed source; until then hold buffer stock."
+    if "single_source" in keys:
+        return "Single source by choice: qualify a second supplier (see Planning ahead, dual sourcing) or hold buffer."
+    if "shared_tier2" in keys:
+        return "Ask the suppliers to qualify a second tier-2 company, or approve a source that uses a different one."
+    if "single_supplier" in keys:
+        return "Approve a site from a different company."
+    if "single_country" in keys:
+        return "Approve a source in another country to spread tariff and regional risk."
+    return None
+
+
 def single_points(db: Session, t: date) -> dict:
     links_by_site: dict[int, list[Tier2Link]] = defaultdict(list)
     for x in db.scalars(select(Tier2Link)):
@@ -189,14 +216,20 @@ def single_points(db: Session, t: date) -> dict:
     rows = []
     for (part_id, plant_id), srcs in pairs.items():
         part, plant = db.get(Part, part_id), db.get(Plant, plant_id)
-        ready = [s for s in srcs if s.approval_status in USABLE_STATUSES]
-        not_ready = [s for s in srcs if s.approval_status not in USABLE_STATUSES]
+        # a supplier blocked by compliance screening cannot be bought from, approved or not (Batch 15)
+        blocked = [s for s in srcs if s.site.supplier.compliance_status == "blocked"]
+        ready = [s for s in srcs if s.approval_status in USABLE_STATUSES and s not in blocked]
+        not_ready = [s for s in srcs if s.approval_status not in USABLE_STATUSES and s not in blocked]
         suppliers = {s.site.supplier_id for s in ready}
         countries = {s.site.country for s in ready if s.site.country}
         flags = []
         if not ready:
             flags.append({"key": "no_ready_source", "label": "No approved source",
                           "detail": "Every listed source is still conditional or pending."})
+        elif len(ready) == 1 and part.sole_source:
+            flags.append({"key": "sole_source", "label": "Sole source",
+                          "detail": f"Only {ready[0].site.code} is approved, and no other supplier in the market can "
+                                    "make this part."})
         elif len(ready) == 1:
             flags.append({"key": "single_source", "label": "Single source",
                           "detail": f"Only {ready[0].site.code} is approved"
@@ -226,9 +259,13 @@ def single_points(db: Session, t: date) -> dict:
                 flags.append({"key": "shared_tier2", "label": "Shared tier-2",
                               "detail": f"The backup still in qualification depends on {_named(same)} too, "
                                         "so approving it would not remove this risk."})
+        if blocked:
+            flags.append({"key": "compliance_blocked", "label": "Blocked supplier",
+                          "detail": f"{', '.join(s.site.code for s in blocked)} cannot be used: the supplier is blocked "
+                                    "by compliance screening."})
         exp = exposure(db, part_id, plant_id, t)
-        weight = {"no_ready_source": 4, "single_source": 3, "shared_tier2": 3, "single_supplier": 2,
-                  "single_country": 1}
+        weight = {"no_ready_source": 4, "sole_source": 3, "single_source": 3, "shared_tier2": 3, "single_supplier": 2,
+                  "single_country": 1, "compliance_blocked": 1}
         score = sum(weight[f["key"]] for f in flags)
         crit = part.criticality
         severity = ("high" if score >= 3 and crit == "A" else
@@ -241,7 +278,8 @@ def single_points(db: Session, t: date) -> dict:
                          "tier2": sorted(_tier2_feeding(links_by_site.get(s.site_id, []), part_id))} for s in srcs],
             "approved_sources": len(ready), "suppliers": len(suppliers), "countries": sorted(countries),
             "shared_tier2": sorted(shared), "tier2_unknown_sites": unknown_t2,
-            "flags": flags, "score": score, "severity": severity,
+            "flags": flags, "score": score, "severity": severity, "sole_source": part.sole_source,
+            "mitigation": _mitigation(flags),
             "products": [p["code"] for p in exp["products"]], "customers": exp["customers"],
             "revenue_per_day": exp["revenue_per_day"], "days_of_cover": exp["days_of_cover"]})
     order = {"high": 0, "medium": 1, "low": 2, "none": 3}

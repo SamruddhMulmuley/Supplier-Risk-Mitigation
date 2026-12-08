@@ -176,7 +176,7 @@ export default function Imports() {
           actions={
             !result && (
               <button className="primary" disabled={valid === 0 || preview.header_errors.length > 0} onClick={doCommit}>
-                Commit {valid} valid row(s)
+                Commit {fmt.plural(valid, "valid row")}
               </button>
             )
           }

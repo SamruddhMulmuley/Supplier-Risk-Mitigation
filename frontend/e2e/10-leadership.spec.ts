@@ -12,8 +12,13 @@ test("leadership sees money at risk, decision outcomes, and downloads the monthl
   await expect(rar.locator(".kpi-value")).toHaveText(/^\$\d/);
   await expect(rar).toContainText("since");
   const risks = page.locator(".card", { hasText: "Top risks by revenue" });
-  await expect(risks.locator("tbody tr").first()).toContainText("CLP-600");
-  await expect(risks).toContainText("no approved source");
+  await expect(risks.locator("tbody tr").first()).toContainText("VLV-400");
+  await expect(rar).toContainText("Margin at risk");
+  // the clamp with no stock count is a data gap, not a top risk
+  await expect(risks).not.toContainText("CLP-600");
+  const gaps = page.locator(".card", { hasText: "Data gaps to fix" });
+  await expect(gaps.locator("tbody tr").first()).toContainText("CLP-600");
+  await expect(gaps).toContainText("no stock count on record");
   const outcomes = page.locator(".card", { hasText: "Did our decisions work?" });
   await expect(outcomes).toContainText("1 worked");
   await expect(outcomes).toContainText("2 fell short");

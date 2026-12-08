@@ -7,7 +7,9 @@ A web app for buyers, planners, supplier quality engineers and approvers at a ma
 3. Can a qualified backup cover the gap in time?
 4. What does each response cost, who owns it, and what work is left?
 
-Stack: **React + TypeScript (Vite)** frontend, **FastAPI** backend, **PostgreSQL 16** via SQLAlchemy. All data is synthetic.
+Stack: **React + TypeScript (Vite)** frontend, **FastAPI** backend, **PostgreSQL 16** via SQLAlchemy. All data is synthetic, and the app makes no calls to outside services.
+
+> **Status:** a working pilot that runs on one machine with demo data. It is not set up for production use yet; see [Pending and not built](#pending-and-not-built).
 
 ## At a glance
 
@@ -18,20 +20,35 @@ Stack: **React + TypeScript (Vite)** frontend, **FastAPI** backend, **PostgreSQL
 | ![Supply chain map with a hurricane scenario over Houston](docs/screenshots/map.png) | ![Assistant answering "Which plants run short next week and why?"](docs/screenshots/assistant.png) |
 | **Supply chain map.** Click anywhere to simulate a regional event and see which tier-1 and tier-2 suppliers, parts, customers and revenue it hits. | **Assistant.** Ask in plain English; answers come from the app's own data with the reasons and links, and nothing leaves the server. |
 | ![Daily exceptions queue](docs/screenshots/exceptions.png) | ![Backup readiness](docs/screenshots/readiness.png) |
-| **Daily Exceptions.** One ranked morning queue of what changed and what needs a decision. | **Backup Readiness.** How many days each part would go uncovered if its main supplier stopped today. |
+| **Daily Exceptions.** One ranked morning queue of what changed and what needs a decision. | **Backup Readiness.** Time-to-Survive against Time-to-Recover for each part if its main supplier stopped today. |
+| ![Single points of failure](docs/screenshots/single-points.png) | ![Planning](docs/screenshots/planning.png) |
+| **Single Points of Failure.** Sole-source and single-source parts, ranked, each with a suggested mitigation. | **Planning Ahead.** Stress-test suppliers, tier-2 companies or countries going down, size safety stock, rank dual-sourcing needs, replay past incidents. |
 
 **What it does**
 
 - **Shortage projection.** Day by day, per part and plant, from stock, demand and open POs. It shows when each plant first runs short and by how much.
 - **Incident response.** Record an outage, compare alternate sources, stock transfers, expedites and lot releases by cost and coverage, then send the chosen plan for approval.
-- **Supplier risk.** Scoring, on-time delivery, financial health, country risk, single points of failure and tier-2 dependencies.
+- **Supplier risk.** Scoring, on-time delivery, financial health, country risk, trade-compliance screening, single points of failure and tier-2 dependencies.
 - **Planning ahead.** Stress tests, safety stock, dual-sourcing candidates and replays of past disruptions.
 - **Working with suppliers.** A link-based supplier portal, automatic chasing, surveys, containment and corrective actions.
-- **Leadership.** Revenue at risk, outcomes of past decisions, and monthly PDF and Excel reports.
+- **Leadership.** Revenue and margin at risk, data gaps to fix, outcomes of past decisions, and monthly PDF and Excel reports.
 - **Integration.** CSV and Excel imports, read-only ERP connections, scheduled imports and a keyed read-only API.
 - **Built-in assistant.** Rule-based, with no outside service: plain-English questions, incident summaries, a suggested response, and a prediction of which POs are likely to be late.
+- **Practitioner details.** Firm orders are kept apart from forecast. Shortages that rest on missing data are set aside as data gaps to fix. Margin at risk is shown next to revenue. Suppliers carry trade-compliance screening. Sole source is told apart from single source. Backup readiness is framed as Time-to-Survive and Time-to-Recover.
 
-**Engineering:** 220+ backend tests run on both SQLite and PostgreSQL, plus 33 Playwright browser tests. The API is typed through OpenAPI, schema changes go through Alembic migrations, and every change is recorded in a hash-chained audit log. Sign-in is a role-based demo picker or OpenID Connect single sign-on. The interface comes in English, Spanish and German, with dark mode.
+**Engineering:** 234 backend tests run on both SQLite and PostgreSQL, plus 33 Playwright browser tests. The API is typed through OpenAPI, schema changes go through Alembic migrations, and every change is recorded in a hash-chained audit log. Sign-in is a role-based demo picker or OpenID Connect single sign-on. The interface comes in English, Spanish and German, with dark mode.
+
+**Repository layout**
+
+| Folder | What is in it |
+|---|---|
+| `backend/app/` | FastAPI app: models, importer, shortage engine, scoring, assistant, reports |
+| `backend/migrations/` | Alembic migrations, the only source of the database schema |
+| `backend/tests/` | pytest suite, run on SQLite and PostgreSQL |
+| `frontend/src/` | React + TypeScript pages and components |
+| `frontend/e2e/` | Playwright browser tests |
+| `samples/` | Demo data and blank import templates (CSV) |
+| `docs/screenshots/` | The images above |
 
 ## Run it
 
@@ -345,6 +362,33 @@ Everything here is worked out by the app from its own records with fixed rules. 
 
   **How good is this?** tests the method on the last 180 days of deliveries, each predicted with only what was known a week before it was due. Lines with a high chance also show up as a reason in shortage answers. The rules are in *Calculation rules* below.
 
+### Practitioner polish: firm vs forecast, data gaps, margin, compliance, sole source, TTS/TTR
+
+Batch 15 deals with what someone who has worked in supply chain would pick out.
+
+- **Firm orders vs forecast.** The demand import has an optional `firm_qty` column: the part of `qty` backed by firm customer orders. The rest is forecast. A blank means all firm, the cautious reading. When a part runs short only against forecast:
+  - its exception drops one severity level (high → medium, medium → low);
+  - its title ends "against forecast only";
+  - Leadership and the Assistant say so too.
+
+  When firm orders run short as well, the exception says from when. In the demo, PLT-B's gaskets are firm for two weeks and mostly forecast after that.
+- **Data gaps are not risks.** A shortage that rests on a missing stock count (stock counted as zero) becomes "Possible shortage …: no stock count on record". Leadership leaves it out of the headline figures and lists it under **Data gaps to fix**, with what it would put at risk if it were real. In the demo, CLP-600 at PLT-B is a $1.63M data gap rather than the top risk. Counting the stock turns it back into an ordinary shortage.
+- **Margin at risk.** Products have an optional `margin_pct` (gross margin as a % of price). Leadership, the monthly report and `/api/v1` show margin at risk next to revenue at risk.
+- **Trade-compliance screening.** Suppliers have optional `compliance_status` (clear, review or blocked), `compliance_screened_on` and `compliance_notes`. The screening is done elsewhere (denied-party lists, forced-labour laws, conflict minerals); the app records the result. Its effects:
+  - **Blocked supplier.** It is not counted as a usable source on Single Points. It is left out of suggested responses. Backup Readiness flags it.
+  - **Actions.** A blocked supplier, an open question or a screening more than a year old opens a supplier action.
+  - **Display.** Suppliers and supplier profiles show the state.
+  - **Re-imports.** A re-import without the columns keeps the screening.
+- **Sole vs single source.** Parts have an optional `sole_source` flag, meaning no other supplier in the market can make the part.
+  - Single Points labels these "Sole source" rather than "Single source", and gives each flag its usual way out: buffer stock, a long-term agreement or a design change for a sole source, and qualifying a second supplier for a single source.
+  - Dual sourcing does not suggest a second supplier for a sole-source part.
+- **Time-to-Survive and Time-to-Recover.** Backup Readiness and the Parts page use Simchi-Levi's terms:
+  - **TTS:** days the plant runs on stock if the primary stops today.
+  - **TTR:** days until the backup's first usable receipt.
+  - **Gap:** TTR minus TTS.
+- **Wording.** Dates in sentences and titles read like the UI ("Tue, Dec 8") instead of mixing ISO dates and "08 Dec". Counts use real plurals ("1 part", "4 parts") instead of "part(s)".
+- **Navigation.** The menu is grouped by the work: Monitor, Respond, Suppliers, Quality, Plan, Data and admin. It scrolls on short screens.
+
 ## Demo walkthrough (the gasket example)
 
 1. Go to **Incidents** and record an outage at `ACME-MTY`. Set the start to today, the restart to today + 10 and restart→ship to 2 days.
@@ -396,7 +440,7 @@ Everything here is worked out by the app from its own records with fixed rules. 
     - On Acme's profile, **Supplier portal → New portal link**, copy the link and open it in another tab. As Acme, give PO-4470/1 a new date with a reason and confirm PO-4512/1. Back on **Answers to enter**, both are waiting; click **Entered in ERP**. Revoke the link and the portal tab says it is no longer valid.
 
 17. **Leadership.** Open **Leadership**.
-    - About $3.09M of revenue is at risk over the next 28 days, up from the sample history a month ago. The biggest risk is CLP-600 at PLT-B ($1.63M, Northway Motors and Coastal Marine), which has no approved source and no plan.
+    - About $2.23M of revenue (and about $412k of margin) is at risk over the next 28 days, up from the sample history a month ago. The biggest risk is VLV-400 at PLT-A ($1.46M). CLP-600 at PLT-B has no stock count, so it is listed under **Data gaps to fix** ($1.63M if real) instead of in the totals.
     - **Did our decisions work?** shows four decisions:
       - the bracket airfreight worked;
       - the gasket pull-in fell short (PLT-A counted no usable gaskets 20 days ago);
@@ -424,6 +468,16 @@ Everything here is worked out by the app from its own records with fixed rules. 
     - **Suggested response** for GSK-100 @ PLT-A picks the combined plan of NORTH-AKR plus releasing lot L-2611-07 (41% covered for $540). The transfer from PLT-B covers more, but it would leave PLT-B short, so it is not used. **Save as scenario**, then record the decision as usual.
     - In ⌘K search, type *How is Sensorix doing?* and press Enter.
 
+21. **Practitioner details.**
+    - **Daily Exceptions:**
+      - CLP-600 at PLT-B reads "Possible shortage …: no stock count on record" with a *data gap* tag.
+      - The PLT-B gasket shortage says from when firm orders run short.
+    - **Backup Readiness:** VLV-400's backup has a Time-to-Survive of 6 days and a Time-to-Recover of 13, so the gap is 7 days.
+    - **Single Points:** HSE-500 is a *Sole source* with buffer-and-agreement advice; BRK-200 is a *Single source* with "qualify a second supplier".
+    - **Suppliers:**
+      - Sensorix shows *Screening: open question*, and Flexline shows *Screening out of date*. Both have a compliance action.
+      - Import `suppliers` with Northline set to `blocked` (and a screening date). Northline then stops counting as GSK-100's backup on Single Points and Backup Readiness.
+
 ## What is built
 
 | Area | Where |
@@ -446,6 +500,7 @@ Everything here is worked out by the app from its own records with fixed rules. 
 | Synthetic seed loaded through the real importer, plus a second PO and demand snapshot | `backend/app/seed.py` |
 | Data and integration: Excel upload (dependency-free reader), ERP database and folder connections, daily schedule (`make imports` or `RUN_SCHEDULER=1`), run history, read-only `/api/v1` with API keys | `backend/app/xlsx_read.py`, `backend/app/integrations.py`, `backend/app/integrations_api.py`, `backend/app/api_v1.py`, `backend/app/scheduler.py`, `frontend/src/pages/Integrations.tsx` |
 | Team and usability: comments with @mentions on incidents and decisions, notifications (bell and morning summary), saved views per person, a phone-friendly approvals page, English/Spanish/German, light and dark themes | `backend/app/team.py`, `frontend/src/team.tsx`, `frontend/src/i18n.ts`, `frontend/src/pages/Approvals.tsx` |
+| Practitioner polish: firm vs forecast demand, data gaps kept out of the totals, margin at risk, trade-compliance screening, sole vs single source, Time-to-Survive / Time-to-Recover, one date style and real plurals | `backend/app/text.py`, `backend/app/services.py`, `backend/app/leadership.py`, `backend/app/evaluation.py`, `backend/app/chain.py`, `backend/migrations/versions/0014_practitioner_polish.py` |
 | AI assistance: plain-English questions, incident summaries for leadership, suggested responses ranked by coverage and cost, likely-late PO prediction with a back-test; all computed in the app, no outside service | `backend/app/assist.py`, `backend/app/assist_api.py`, `frontend/src/assist.tsx`, `frontend/src/pages/Assistant.tsx` |
 | UI pages: Assistant (ask, likely-late POs), Approvals (to approve, to verify, discussions), Leadership (dashboard, decision outcomes, monthly report), Daily Exceptions, Incidents (summary for leadership, suggested response, scenario comparison, chart, decisions, discussion), Decisions (saved views), Suppliers (profiles, metrics, evidence, status decisions, history), Parts & Sources (source editing, projection, PO history, backup readiness), Backup Readiness, Assessments (live suggested risk), Supplier Actions, Supply Chain Map, Single Points, Outside Signals, Planning Ahead (with incident replay), Supplier Responses (answers, chasing, surveys) and the separate supplier portal, Containment, Corrective Actions, Imports (CSV or Excel), Integrations (ERP connections, API keys), Audit Log | `frontend/src/pages/` |
 | UX layer: My day home page, ⌘K search, nav badges, toasts, modals and drawers, sortable tables, filter chips, glossary tips, interactive chart, live what-if preview (nothing saved until you click Save), viewer read-only banner, narrow-screen layout | `frontend/src/ui.tsx`, `frontend/src/Search.tsx`, `frontend/src/pages/Home.tsx`, `frontend/src/components.tsx` |
@@ -469,6 +524,11 @@ Everything here is worked out by the app from its own records with fixed rules. 
 - **Shared capacity.** A pool's capacity is consumed by approved, completed and verified decisions across all plants. Approving a decision that would over-allocate the pool is refused with HTTP 409. Proposed decisions are shown as pending claims. If a pool's allocation data is incomplete, the approver must record a review note.
 - **Unknown vs zero.** A blank CSV cell means unknown. Missing inventory shows as "unknown (not zero)", and the projection uses 0 with **low** confidence. Stale snapshots (older than 3 days), unconfirmed POs and assumed inputs give **medium** confidence.
 - **Scenario vs operations.** A scenario freezes its inputs (stock, demand, receipts, outage and alternate parameters) and never changes operational records. A decision records intent only. The app sends no POs and no supplier messages.
+- **Firm vs forecast.** Firm demand for a day = `firm_qty`, or all of `qty` when it is blank. The shortage check runs twice, once on all demand and once on firm demand only. A shortage that disappears on firm demand only is "against forecast only" and drops one severity level.
+- **Data gap.** A projected shortage for a part/plant with no inventory snapshot. It stays in the queue (as a possible shortage) but is left out of Leadership's revenue, margin and part counts. `revenue_unconfirmed` is what it would add if it were real.
+- **Margin at risk** = revenue at risk × the product's `margin_pct` ÷ 100. Products without a margin add nothing, and the figure is flagged as a lower bound.
+- **Compliance screening.** The states are clear, review, blocked, not screened, and out of date (a clear screening more than 365 days old). A blocked supplier is never a usable source or backup. Blocked suppliers get an action due in 3 days, open questions in 10, and re-screenings in 14.
+- **Time-to-Survive** = first shortage day − 1 if the primary stops today (beyond the horizon if there is none). **Time-to-Recover** = days until the backup's first usable receipt. The gap is uncovered days = max(TTR − TTS, 0).
 - **Backup readiness.** Assumes the primary site goes down on day 1. Earliest usable backup receipt = day 1 + max(activation, tooling lead if tooling is not ready, requalification if the revision differs) + production + transit + inspection. Uncovered days run from the first shortage to the day before that receipt. Each input is labelled verified or assumed, and the result lists what would close the gap.
 - **Suggested risk.** Weighted average of the seven 1–5 scores. Operational, quality and continuity weigh 1.5; the others weigh 1. Below 2.0 is low, below 3.0 medium, below 3.75 high, and anything higher critical. Floors: any dimension scored 5 makes the suggestion at least high; two or more make it critical. Final risk ≠ suggestion requires a reason of 10+ characters (HTTP 422 otherwise). Assessments recorded before this existed have no suggestion and are not marked as overridden.
 - **Review dates.** Next review = assessment date + 90/180/365/730 days for critical/high/medium/low. An earlier date is allowed; a later one is refused. A supplier's status comes from its latest assessment: overdue (past the date), due soon (within 30 days), or never assessed.
@@ -482,7 +542,7 @@ Everything here is worked out by the app from its own records with fixed rules. 
 
 - **Customer impact.** A part shortage is shared between the products that use it by usage share (builds per day × quantity per). If a product's build rate is unknown it is split evenly and flagged. Finished units short = part units ÷ quantity per; revenue at risk = finished units × price. A product short of several parts is short by the largest of them, not the sum. Part pages and incidents use the **peak** backlog in the horizon, not the ending one, because a late receipt can clear the backlog after customers have already missed builds. A part with no BOM line shows "customer impact unknown", never zero.
 - **Days of cover** = usable stock ÷ average daily demand over the next 28 days.
-- **Single points of failure.** Flags and their weight: no approved source (4), single source (3), every source shares one tier-2 company (3, which also covers a backup still in qualification that depends on the same tier-2), single supplier (2), single country (1). High = weight ≥ 3 on an A part; medium = weight ≥ 3, or any flag on an A/B part; low = any other flag.
+- **Single points of failure.** Flags and their weight: no approved source (4), sole source (3, a single source the part record marks as the only maker), single source (3), blocked by compliance (1), every source shares one tier-2 company (3, which also covers a backup still in qualification that depends on the same tier-2), single supplier (2), single country (1). High = weight ≥ 3 on an A part; medium = weight ≥ 3, or any flag on an A/B part; low = any other flag.
 - **Region event.** A circle (great-circle distance). Sources inside it, or that depend on a tier-2 company inside it (for that part, or for the whole site), are down for the outage length. A part/plant with an approved source outside the area counts as covered. Otherwise gap = outage days − days of cover, and units short = gap × daily demand. An own plant inside the area loses all its products for the outage length.
 
 - **Containment holds.** The ERP's inventory snapshot doesn't know about holds placed in this app, so a held lot is always subtracted from usable stock. Scrapped or returned units are subtracted only from snapshots dated on or before the disposition, because a later snapshot already reflects them. A lot already on a quality hold is never subtracted twice. A receipt can be in only one open containment.
@@ -540,7 +600,7 @@ Everything here is worked out by the app from its own records with fixed rules. 
 
 ## Verification
 
-- `make test` runs **222 tests**, which pass on PostgreSQL 16. On SQLite 221 pass and the PostgreSQL-only concurrency test is skipped. They cover:
+- `make test` runs **234 tests**, which pass on PostgreSQL 16. On SQLite 233 pass and the PostgreSQL-only concurrency test is skipped. They cover:
   - acceptance examples 1–5
   - capacity, approval-scope and revision limits
   - in-transit restore rules and count-once
@@ -618,6 +678,16 @@ Everything here is worked out by the app from its own records with fixed rules. 
   - smoothing toward the average, and recent deliveries counting more;
   - the leadership summary before and after a decision, and once closed;
   - the suggested response: ranking, the shortage-moving transfer kept out, saving it as a scenario with the same result, a single-sourced part with nothing to suggest, and bad requests refused.
+- Batch 15 (`tests/test_batch15.py`):
+  - one date style and real plurals, and queue titles that use them;
+  - a shortage only against forecast dropping a severity level, with Leadership and the Assistant saying so;
+  - firm orders short too keeping the severity and saying from when;
+  - `firm_qty` checked on import, with a blank meaning all firm;
+  - a missing stock count making a data gap that leaves the totals until the stock is counted;
+  - margin at risk, kept when a re-import leaves it blank, and checked for range;
+  - compliance screening states and actions, the screening date required, a blocked supplier no longer counted as a backup and its action closed when cleared, and screening kept when a re-import leaves the columns out;
+  - sole vs single source with their advice, and no dual-sourcing suggestion for a sole source;
+  - Time-to-Survive and Time-to-Recover against the uncovered days.
 - `make e2e` runs **33 Playwright browser tests** (about 30 seconds), including asking which plants run short next week as a viewer and opening a part from the answer, asking from ⌘K search (answered once), an outage's leadership summary copied and its suggested response saved as a scenario, the likely-late PO table with its back-test, a mention picked from the suggestions and opened from the other person's bell, approving and rejecting (reason required) on a 375-pixel-wide phone screen, a saved view becoming the page default, German and dark mode remembered after a reload, an Excel import, an analyst running the SAP connection, an approver creating an API key and calling `/api/v1` with it, a viewer reading the leadership dashboard and downloading this month's report as PDF and last month's as Excel, exporting a table to Excel and finding it in the audit log, a supplier opening a portal link, giving a new date and confirming a line that the buyer then enters, revoking the link, writing reminders to the outbox, the escalation action, reviewing Northline's survey and adding its new tier-2, a supplier and tier-2 stress test with a saved run, the safety-stock and dual-sourcing tabs, replaying the Nashville tornado and changing its restart date, dismissing an alert and turning the Houston hurricane alert into an incident, the financial, country and commodity tabs, opening, holding and dispositioning a containment, raising and advancing a corrective action, and an approver-only close against the data, including a Houston region event on the map, the single-points filters and an incident's customer impact against the isolated API (listed above).
 - The demo was also run in a browser on the embedded PostgreSQL: record an outage → impact → scenario → decision → approve → complete → verify closure. The browser showed the same numbers as above.
 
@@ -628,6 +698,7 @@ Everything here is worked out by the app from its own records with fixed rules. 
 - The premium is the incremental price over the standard price. Freight is a separate, flat cost per response.
 - A shared pool's capacity is treated as one amount available for the response window, not a per-week rate over the horizon.
 - Inventory older than 3 days is stale.
+- Demand with no firm/forecast split is all firm. A shortage that rests on a missing stock count is a data gap, not a risk, until the stock is counted. Trade-compliance screening is repeated yearly.
 - Exceptions are ranked by date, then severity, then part criticality, then units.
 - A partial outage applies the same share to every open PO line from the site. It doesn't choose which customers or parts the supplier favours.
 - Transfers move already-inspected stock, so the receiving plant adds no inspection days. The donor's projection uses the same horizon.
@@ -677,6 +748,16 @@ Everything here is worked out by the app from its own records with fixed rules. 
 - **Team gaps.** No file attachments or reactions on comments, no threads within a discussion, no e-mail or chat notification per mention, no shared team views, and no comments on suppliers or exceptions yet (exceptions keep their own notes). Other page text is not translated. Comment and notification history is kept indefinitely.
 - **AI gaps.** Questions are English only and limited to the kinds listed. There is no conversation memory: each question stands alone. Answers and summaries are not saved or audited (they change nothing). The late-PO prediction is not shown on the Parts page or in Daily Exceptions yet, and it doesn't learn from supplier portal answers.
 - **Roadmap items:** every section of the feature list is now started.
+- **Next, from a practitioner's review:**
+  - freight mode, Incoterms, ports and transit variability (expedites still use an assumed 10% cost);
+  - currency on prices, with conversion;
+  - stock reserved for other orders, in transit between plants and with shelf life;
+  - a multi-level BOM;
+  - customer allocation priority and late-delivery penalties;
+  - writing decisions and portal answers back to the ERP;
+  - quality PPM and cost in the supplier scorecard;
+  - a live connection to a screening service;
+  - OTIF (on time *and* in full) instead of on-time only.
 - **Planning gaps.** Safety-stock recommendations are advice: they don't change order quantities or open actions. Stress tests don't include your own plants as targets. A replay has no record of what actually ran short at the plant, so it compares plans, not production records.
 - **Supplier gaps.** No reply parsing: an e-mail answer still has to be entered by hand. The portal can't split a line into partial deliveries or change quantities, and it has no attachments or messages to the buyer. Survey answers don't change the lead times or capacities on file; they are advice for the review. The portal is English only.
 - **Signal gaps.** No live feed connectors or scheduled pulls, no alert de-duplication across providers, and no automatic expiry of old alerts. Commodity moves don't feed into the shortage-cost comparison.

@@ -45,7 +45,9 @@ class SummaryV1(BaseModel):
     as_of: date
     revenue_at_risk: float
     revenue_unknown: bool
+    margin_at_risk: float = 0.0
     parts_short: int
+    data_gaps: int = 0
     parts_short_critical: int
     single_source_revenue_per_day: float
     suppliers_high_risk: int
@@ -67,6 +69,9 @@ class ShortageV1(BaseModel):
     suppliers: list[str]
     owner: str
     plan_status: Optional[str]
+    margin_at_risk: Optional[float] = None
+    data_gap: Optional[str] = None       # e.g. "no stock count on record": may not be a real shortage
+    forecast_only: bool = False          # short against forecast, firm customer orders covered
 
 
 class ShortagesV1(BaseModel):
@@ -127,13 +132,16 @@ def v1_summary(db: Session = Depends(get_db), _: ApiKey = Depends(api_key)):
 @router.get("/shortages", response_model=ShortagesV1)
 def v1_shortages(plant: Optional[str] = Query(default=None, max_length=32), db: Session = Depends(get_db),
                  _: ApiKey = Depends(api_key)):
-    """Parts projected to run short in the next 28 days, largest revenue at risk first."""
+    """Parts projected to run short in the next 28 days, largest revenue at risk first; shortages that rest
+    on missing data (data_gap) come last."""
     queue.ensure_fresh(db)
     risks, _ = L.shortages(db, S.today())
     items = [ShortageV1(part_number=r["part_number"], description=r["description"], criticality=r["criticality"],
                         plant_code=r["plant_code"], shortage_date=r["shortage_date"], units_short=r["units_short"],
                         uom=r["uom"], revenue_at_risk=r["revenue_at_risk"], customers=r["customers"],
-                        suppliers=r["suppliers"], owner=r["owner"], plan_status=r["plan"]["status"] if r["plan"] else None)
+                        suppliers=r["suppliers"], owner=r["owner"], plan_status=r["plan"]["status"] if r["plan"] else None,
+                        margin_at_risk=r.get("margin_at_risk"), data_gap=r.get("data_gap"),
+                        forecast_only=r.get("forecast_only", False))
              for r in risks if plant is None or r["plant_code"] == plant]
     return ShortagesV1(as_of=S.today(), horizon_days=L.HORIZON_DAYS, items=items)
 

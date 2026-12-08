@@ -594,8 +594,7 @@ export function IncidentDetail() {
           <>
             Affected parts &amp; plants{" "}
             <span className="muted small" style={{ fontWeight: 400 }}>
-              {inc.impact.parts.length} part(s) · {inc.impact.plants.length}{" "}
-              plant(s) · {inc.impact.open_po_line_count} open PO line(s) from{" "}
+              {fmt.plural(inc.impact.parts.length, "part")} · {fmt.plural(inc.impact.plants.length, "plant")} · {fmt.plural(inc.impact.open_po_line_count, "open PO line")} from{" "}
               {inc.sites?.length > 1 ? "these sites" : "this site"} — click a
               row to analyse it
             </span>
@@ -1171,7 +1170,7 @@ function ScenarioWorkbench({ inc, sel, sources, onSaved }: any) {
                 )}
                 {s.incomplete.length > 0 && (
                   <Badge
-                    value={`missing ${s.incomplete.length} input(s)`}
+                    value={`missing ${fmt.plural(s.incomplete.length, "input")}`}
                     tone="amber"
                     title={s.incomplete.join(", ")}
                   />
@@ -2025,7 +2024,7 @@ function ScenarioResult({
             )}
           </div>
           <div className="stat-sub">
-            {r.blocked_receipts.length} receipt line(s)
+            {fmt.plural(r.blocked_receipts.length, "receipt line")}
             {sitesOut.some((o) => o.capacity_pct) ? " · partial outage" : ""}
           </div>
         </div>
@@ -2037,7 +2036,7 @@ function ScenarioResult({
           </div>
           <div className="stat-value">{r.confidence.level}</div>
           <div className="stat-sub">
-            {r.confidence.reasons.length} input note(s) below
+            {fmt.plural(r.confidence.reasons.length, "input note")} below
           </div>
         </div>
       </div>

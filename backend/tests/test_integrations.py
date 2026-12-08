@@ -246,7 +246,7 @@ def test_folder_connection_reads_the_newest_file_and_follows_the_error_rule(appr
     cid = r.json()["id"]
     run = analyst.post(f"/api/integrations/connections/{cid}/run").json()["run"]
     assert run["status"] == "stopped" and run["source"] == "stock_2.csv"
-    assert "1 row(s) have errors, so nothing was imported" in run["message"]
+    assert "1 row has errors, so nothing was imported" in run["message"]
     with dbmod.SessionLocal() as db:
         assert db.get(ImportBatch, run["batch_id"]).status == "previewed"
         inv = db.scalars(select(InventorySnapshot).where(InventorySnapshot.as_of == TODAY,
@@ -321,9 +321,11 @@ def test_api_keys_give_read_only_access_to_v1(approver, analyst, client):
         assert token not in str(db.get(ApiKey, k["id"]).key_hash)
     h = {"Authorization": f"Bearer {token}"}
     s = client.get("/api/v1/summary", headers=h).json()
-    assert s["as_of"] == "2026-12-05" and s["parts_short"] == 5 and s["revenue_at_risk"] == 3_092_000.0
+    assert s["as_of"] == "2026-12-05" and s["parts_short"] == 4 and s["revenue_at_risk"] == 2_241_360.0 and s["data_gaps"] == 1
     sh = client.get("/api/v1/shortages", headers={"X-API-Key": token}).json()
-    assert sh["horizon_days"] == 28 and sh["items"][0]["part_number"] == "CLP-600"
+    assert sh["horizon_days"] == 28 and sh["items"][0]["part_number"] == "VLV-400"
+    # a shortage that rests on missing data is still listed, last, and says so
+    assert sh["items"][-1]["part_number"] == "CLP-600" and sh["items"][-1]["data_gap"] == "no stock count on record"
     assert all(i["plant_code"] == "PLT-A" for i in client.get("/api/v1/shortages?plant=PLT-A", headers=h).json()["items"])
     ex = client.get("/api/v1/exceptions?limit=3", headers=h).json()
     assert len(ex["items"]) == 3 and ex["next_offset"] == 3 and ex["total"] > 3

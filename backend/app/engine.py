@@ -19,6 +19,7 @@ import math
 from dataclasses import dataclass, field, asdict
 from datetime import date, timedelta
 from typing import Optional
+from .text import plural
 
 
 @dataclass
@@ -410,7 +411,7 @@ def backup_readiness(start_date: date, horizon_days: int, opening_usable: float,
                        "status": "verified" if spec.verified.get(key) else "assumed"})
     closers = []
     if uncovered_days:
-        closers.append(f"Cut backup lead time by {uncovered_days} day(s) (e.g. pre-activate the source)")
+        closers.append(f"Cut backup lead time by {plural(uncovered_days, 'day')} (e.g. pre-activate the source)")
         closers.append(f"Hold {units_short_before_backup:g} more units of buffer stock at this plant")
         if not spec.tooling_ready:
             closers.append("Get duplicate tooling at the backup site (removes tooling gate)")
@@ -424,6 +425,11 @@ def backup_readiness(start_date: date, horizon_days: int, opening_usable: float,
         closers.append(f"Committed capacity {spec.committed_capacity:g}/wk is below average demand {weekly:g}/wk")
 
     return {
+        # Simchi-Levi's resilience measures: Time-to-Survive = days the plant runs on stock and other
+        # receipts if the primary stops today (None = beyond the horizon); Time-to-Recover = days until
+        # the backup's first usable receipt. A gap exists when TTR > TTS.
+        "time_to_survive_days": (no_backup.first_shortage_day - 1) if first else None,
+        "time_to_recover_days": offset,
         "first_uncovered_date": first.isoformat() if first else None,
         "first_uncovered_day": no_backup.first_shortage_day,
         "earliest_backup_usable_date": earliest.isoformat(),

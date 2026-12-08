@@ -399,7 +399,7 @@ def digest_html(d: dict, app_url: str = "http://localhost:5173") -> str:
 <p style="color:#5b6675;font-size:12px;margin:0">Supplier Risk &amp; Resilience · morning summary · {_esc(d["as_of"])}</p>
 <h2 style="margin:6px 0 4px">Good morning, {_esc(first)}</h2>
 <p style="margin:0 0 12px">Since yesterday: <b>{c["new"]}</b> new, <b>{c["worsened"]}</b> got worse, <b>{c["cleared"]}</b> cleared.
-You own <b>{c["mine"]}</b> open item(s); <b>{c["overdue"]}</b> past response target; <b>{c["decisions"]}</b> decision(s) waiting for you.</p>
+You own <b>{c["mine"]}</b> open {'item' if c["mine"] == 1 else 'items'}; <b>{c["overdue"]}</b> past response target; <b>{c["decisions"]}</b> {'decision' if c["decisions"] == 1 else 'decisions'} waiting for you.</p>
 {men_html}{section("Got worse", "worsened")}{section("New since yesterday", "new")}{section("Back on the list", "back")}
 {section("Past response target", "overdue")}{section("Assigned to you", "mine")}
 <h3 style="font-size:15px;margin:18px 0 6px">Decisions waiting for you ({c["decisions"]})</h3><ul style="font-size:13px;margin:0;padding-left:18px">{dec}</ul>

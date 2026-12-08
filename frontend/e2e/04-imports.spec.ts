@@ -19,7 +19,7 @@ test("preview and commit a CSV, then see it in the history", async ({ page }) =>
   const csv = "supplier_code,name,country,owner\nSUP-E2E,E2E Test Supplier,DE,ana.buyer\n";
   await page.getByLabel("CSV or Excel file").setInputFiles({ name: "e2e-suppliers.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("button", { name: "Preview" }).click();
-  await page.getByRole("button", { name: "Commit 1 valid row(s)" }).click();
+  await page.getByRole("button", { name: "Commit 1 valid row" }).click();
   await expect(page.getByText(/Imported: 1 created/)).toBeVisible();
   await page.getByLabel("Filter import history").selectOption("suppliers");
   await expect(page.locator("section.card", { hasText: "Import history" }).getByText("e2e-suppliers.csv").first()).toBeVisible();

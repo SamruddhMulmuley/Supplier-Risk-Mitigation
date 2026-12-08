@@ -37,6 +37,7 @@ from . import queue
 from . import services as S
 from .models import (Action, ApprovedSource, Decision, DemandLine, Incident, InventoryLot, POCommitHistory, POLine, Part,
                      Plant, ReceiptRecord, Supplier, SupplierSite, User)
+from .text import plural, verb
 
 HALF_LIFE_DAYS = 90
 PRIOR_WEIGHT = 8.0
@@ -58,7 +59,7 @@ def _n(x: float) -> str:
 
 
 def _day(x: Optional[date]) -> str:
-    return x.strftime("%a %d %b") if x else "unknown"
+    return S.day(x) if x else "unknown"
 
 
 def _money(x: Optional[float]) -> str:
@@ -213,14 +214,14 @@ def late_po_risk(db: Session, t: Optional[date] = None, with_effect: bool = True
         status = "open"
         if po.commit_date < t:
             p, status = 1.0, "overdue"
-            reasons.insert(0, f"Already {(t - po.commit_date).days} day(s) past its commitment")
+            reasons.insert(0, f"Already {plural((t - po.commit_date).days, 'day')} past its commitment")
             new_dock = t + timedelta(days=delay)
         else:
             o = _odds(min(max(p, 0.01), 0.99))
             pushes = _pushes(db, po)
             if pushes:
                 o *= PUSH_ODDS ** min(pushes, 2)
-                reasons.append(f"Commitment already pushed out {pushes} time(s) "
+                reasons.append(f"Commitment already pushed out {plural(pushes, 'time')} "
                                f"(original {_d(po.original_commit_date)})")
             if po.in_transit:
                 o *= IN_TRANSIT_ODDS
@@ -357,11 +358,19 @@ def shortages(db: Session, t: date, start: date, end: date, plant_ids: Optional[
         if not why:
             why.append("Demand is more than stock plus the receipts due")
         first = p.first_shortage_date
+        data_gap = fr["opening_usable"] is None
+        forecast_only = False
+        if fr.get("forecast_in_demand") and not data_gap:
+            fp = E.project("firm", t, horizon, fr["opening_usable"] or 0,
+                           {date.fromisoformat(k): v for k, v in fr["demand_firm"].items()}, S._receipts(fr["receipts"]))
+            if not any(start <= r.date <= end and r.backlog > 0 for r in fp.rows):
+                forecast_only = True
+                why.insert(0, "Short only against forecast: firm customer orders are covered")
         out.append({"part_id": pid, "part_number": part.part_number, "description": part.description,
                     "criticality": part.criticality, "plant_id": plid, "plant_code": plant.code,
                     "first_shortage_date": _d(first), "short_in_window_from": _d(win[0].date),
                     "already_short": bool(first and first < start), "units_short": max(r.backlog for r in win),
-                    "uom": part.uom, "why": why, "numbers": numbers, "link": f"/parts/{pid}?plant={plid}"})
+                    "uom": part.uom, "why": why, "data_gap": data_gap, "forecast_only": forecast_only, "numbers": numbers, "link": f"/parts/{pid}?plant={plid}"})
     out.sort(key=lambda r: (r["short_in_window_from"], r["criticality"], -r["units_short"]))
     return out
 
@@ -410,16 +419,16 @@ def incident_summary(db: Session, i: Incident, t: Optional[date] = None) -> dict
     n_aff = len(impact["affected"])
     single = [a for a in impact["affected"] if a["single_sourced"]]
     if not n_aff:
-        imp = "No part on record buys from the affected site(s), so no plant is exposed."
+        imp = "No part on record buys from the affected sites, so no plant is exposed."
     else:
-        imp = (f"{n_aff} part/plant combination(s) buy from the site ({', '.join(impact['parts'])} at "
-               f"{', '.join(impact['plants'])}), with {impact['open_po_line_count']} open PO line(s)"
+        imp = (f"{plural(n_aff, 'part/plant combination')} {verb(n_aff, 'buys', 'buy')} from the site ({', '.join(impact['parts'])} at "
+               f"{', '.join(impact['plants'])}), with {plural(impact['open_po_line_count'], 'open PO line')}"
                + (f"; {', '.join(a['part_number'] + ' @ ' + a['plant_code'] for a in single)} "
                   f"{'has' if len(single) == 1 else 'have'} no other approved source" if single else "") + ". ")
         if short:
             lines = [f"{p['part_number']} @ {p['plant_code']} from {_day(date.fromisoformat(p['first_shortage_date']))} "
                      f"(up to {_n(p['peak_backlog'])} short)" for p in short]
-            imp += f"If nothing is done, {len(short)} run(s) short within {cust['horizon_days']} days: " + "; ".join(lines) + ". "
+            imp += f"If nothing is done, {plural(len(short), 'part/plant combination')} {verb(len(short), 'runs', 'run')} short within {cust['horizon_days']} days: " + "; ".join(lines) + ". "
             if cust["finished_units_short"]:
                 who = ", ".join(c["customer"] for c in cust["customers"][:3])
                 imp += (f"That puts {_n(cust['finished_units_short'])} finished units at risk for {who}, "
@@ -433,7 +442,7 @@ def incident_summary(db: Session, i: Incident, t: Optional[date] = None) -> dict
         by = {}
         for d in decs:
             by.setdefault(d.status, []).append(d)
-        resp = f"{len(decs)} decision(s) recorded: " + "; ".join(_decision_phrase(d, db) for d in decs[:5]) + "."
+        resp = f"{plural(len(decs), 'decision')} recorded: " + "; ".join(_decision_phrase(d, db) for d in decs[:5]) + "."
         sources.append({"label": "Decisions", "link": f"/decisions?incident={i.id}"})
     else:
         resp = "No response has been decided yet."
@@ -453,10 +462,10 @@ def incident_summary(db: Session, i: Incident, t: Optional[date] = None) -> dict
     asks = []
     waiting = [d for d in decs if d.status == "proposed"]
     if waiting:
-        asks.append(f"{len(waiting)} decision(s) waiting for approval ({', '.join('#' + str(d.id) for d in waiting)})")
+        asks.append(f"{plural(len(waiting), 'decision')} waiting for approval ({', '.join('#' + str(d.id) for d in waiting)})")
     overdue = [d for d in decs if d.status in ("proposed", "approved") and d.due_date < t]
     if overdue:
-        asks.append(f"{len(overdue)} decision(s) past their due date")
+        asks.append(f"{plural(len(overdue), 'decision')} past their due date")
     if not closed and any(s["expected_restart"] is None for s in sites):
         asks.append("the supplier's restart date: until it is known, all its shipments are counted as blocked")
     if cust.get("flags"):
@@ -469,7 +478,7 @@ def incident_summary(db: Session, i: Incident, t: Optional[date] = None) -> dict
     if closed:
         head = f"{i.title}: closed"
     elif short:
-        head = (f"{i.title}: {len(short)} part(s) run short from {_day(date.fromisoformat(short[0]['first_shortage_date']))}"
+        head = (f"{i.title}: {plural(len(short), 'part')} {verb(len(short), 'runs', 'run')} short from {_day(date.fromisoformat(short[0]['first_shortage_date']))}"
                 + (f", {_money(cust['revenue_at_risk'])} of sales at risk" if cust["revenue_at_risk"] else ""))
     else:
         head = f"{i.title}: no shortage expected in the next {cust['horizon_days']} days"
@@ -493,6 +502,9 @@ def _candidates(db: Session, i: Incident, part: Part, plant: Plant, t: date) -> 
             continue
         if s.approval_status == "disqualified":
             notes.append(f"{s.site.code} left out: disqualified")
+            continue
+        if s.site.supplier.compliance_status == "blocked":
+            notes.append(f"{s.site.code} left out: {s.site.supplier.name} is blocked by compliance screening")
             continue
         cands.append({"type": "alternate", "source_id": s.id})
     for other in db.scalars(select(Plant).where(Plant.id != plant.id).order_by(Plant.code)):
@@ -656,7 +668,7 @@ def _window(q: str, t: date, default_days: int) -> tuple[date, date, str, bool]:
         return t + timedelta(days=1), t + timedelta(days=1), "Tomorrow", True
     if "next week" in q:
         s = t + timedelta(days=7 - wd)
-        return s, s + timedelta(days=6), f"Next week ({_day(s)} - {_day(s + timedelta(days=6))})", True
+        return s, s + timedelta(days=6), f"Next week ({_day(s)} to {_day(s + timedelta(days=6))})", True
     if "this week" in q:
         e = t + timedelta(days=6 - wd)
         return t, e, f"This week (to {_day(e)})", True
@@ -745,12 +757,14 @@ def ask(db: Session, user: User, question: str, t: Optional[date] = None) -> dic
                             ". Stock and the receipts due cover demand."
         else:
             plants = sorted({r["plant_code"] for r in rows})
-            res["answer"] = (f"{len(rows)} part/plant combination(s) run short {label[0].lower() + label[1:]}, at "
-                             f"{len(plants)} plant(s): {', '.join(plants)}. ") + " ".join(
-                f"{r['part_number']} @ {r['plant_code']}: short "
+            res["answer"] = (f"{plural(len(rows), 'part/plant combination')} {verb(len(rows), 'runs', 'run')} short {label[0].lower() + label[1:]}, at "
+                             f"{plural(len(plants), 'plant')}: {', '.join(plants)}. ") + " ".join(
+                f"{r['part_number']} @ {r['plant_code']}: " + ("may be short (no stock count on record, so stock "
+                                                               "is counted as zero) " if r["data_gap"] else "short ")
                 + (f"already (since {_day(date.fromisoformat(r['first_shortage_date']))})" if r["already_short"]
                    else f"from {_day(date.fromisoformat(r['short_in_window_from']))}")
-                + f", up to {_n(r['units_short'])} {r['uom']}. Why: {r['why'][0]}." for r in rows[:4])
+                + f", up to {_n(r['units_short'])} {r['uom']}."
+                + ("" if r["data_gap"] else f" Why: {_lc(r['why'][0])}.") for r in rows[:4])
         res["columns"] = [{"key": "plant_code", "label": "Plant"}, {"key": "part_number", "label": "Part"},
                           {"key": "short_from", "label": "Short from", "type": "date"},
                           {"key": "units_short", "label": "Units short", "type": "number"},
@@ -774,7 +788,7 @@ def ask(db: Session, user: User, question: str, t: Optional[date] = None) -> dic
         if not items:
             res["answer"] = "No open PO line looks likely to be late" + (" for what you asked about." if understood else ".")
         else:
-            res["answer"] = f"{len(items)} open PO line(s) are likely to be late. " + " ".join(
+            res["answer"] = f"{plural(len(items), 'open PO line')} {verb(len(items), 'is', 'are')} likely to be late. " + " ".join(
                 f"{x['ref']} ({x['part_number']} @ {x['plant_code']} from {x['site_code']}, due "
                 f"{_day(date.fromisoformat(x['commit_date']))}): {x['probability'] * 100:.0f}% - {_lc(x['reasons'][0])}."
                 + (f" If it is late, {_lc(x['effect']['text'])}." if x.get("effect") and x["status"] != "overdue" else "") for x in items[:3])
@@ -793,7 +807,7 @@ def ask(db: Session, user: User, question: str, t: Optional[date] = None) -> dic
         if user.role != "approver":
             decs = decs + [d for d in db.scalars(select(Decision).where(Decision.status == "proposed",
                                                                        Decision.proposed_by == user.username))]
-        res["answer"] = (f"{len(decs)} decision(s) waiting" if decs else "Nothing is waiting for you") + \
+        res["answer"] = (f"{plural(len(decs), 'decision')} waiting" if decs else "Nothing is waiting for you") + \
             ("" if not decs else ": " + "; ".join(_decision_phrase(d, db) + (" - overdue" if d.due_date < t and
                                                                                d.status in ("proposed", "approved") else "")
                                                 for d in decs[:5])) + "."
@@ -809,7 +823,7 @@ def ask(db: Session, user: User, question: str, t: Optional[date] = None) -> dic
             incs = [i for i in incs if any(db.get(SupplierSite, s["site_id"]).supplier_id in sup_ids
                                            for s in S.incident_sites(db, i))]
         heads = [(i, incident_summary(db, i, t)) for i in incs[:5]]
-        res["answer"] = (f"{len(incs)} open incident(s). " + " ".join(h["headline"] + "." for _, h in heads)) if incs \
+        res["answer"] = (f"{plural(len(incs), 'open incident')}. " + " ".join(h["headline"] + "." for _, h in heads)) if incs \
             else "No incident is open."
         res["columns"] = [{"key": "id", "label": "#"}, {"key": "headline", "label": "Summary"},
                           {"key": "start_date", "label": "Since", "type": "date"}]
@@ -823,8 +837,8 @@ def ask(db: Session, user: User, question: str, t: Optional[date] = None) -> dic
         acts = db.scalars(select(Action).where(Action.status == "open", Action.owner == user.username)).all()
         decs = queue.awaiting_decisions(db, user)
         high = [e for e in mine if e["severity"] == "high"]
-        res["answer"] = (f"You have {len(mine)} open exception(s) ({len(high)} high), {len(acts)} open action(s) and "
-                         f"{len(decs)} decision(s) waiting for you."
+        res["answer"] = (f"You have {plural(len(mine), 'open exception')} ({len(high)} high), {plural(len(acts), 'open action')} and "
+                         f"{plural(len(decs), 'decision')} waiting for you."
                          + (f" Start with: {high[0]['title']} ({high[0]['part_number']} @ {high[0]['plant_code']})." if high else ""))
         res["columns"] = [{"key": "severity", "label": "Severity"}, {"key": "title", "label": "Exception"},
                           {"key": "where", "label": "Part @ plant"}]
@@ -846,7 +860,7 @@ def ask(db: Session, user: User, question: str, t: Optional[date] = None) -> dic
                          "incidents": ", ".join(d["title"] for d in hit) or "none", "link": f"/suppliers/{s.id}"})
         res["answer"] = " ".join(
             f"{r['supplier']} ({r['status']}): on time {r['otd'] if r['otd'] is not None else 'unknown'}% over 90 days, "
-            f"{r['dpm'] if r['dpm'] is not None else 'unknown'} defects per million, {r['open_pos']} open PO line(s), "
+            f"{r['dpm'] if r['dpm'] is not None else 'unknown'} defects per million, {plural(r['open_pos'], 'open PO line')}, "
             f"{r['likely_late']} likely late; open incidents: {r['incidents']}." for r in rows)
         res["columns"] = [{"key": "supplier", "label": "Supplier"}, {"key": "otd", "label": "On time %", "type": "number"},
                           {"key": "dpm", "label": "DPM", "type": "number"}, {"key": "open_pos", "label": "Open POs", "type": "number"},
@@ -872,7 +886,7 @@ def ask(db: Session, user: User, question: str, t: Optional[date] = None) -> dic
             f"{r['part_number']} @ {r['plant_code']}: stock {_n(r['stock']) if r['stock'] is not None else 'unknown'}, "
             + (f"runs short from {_day(date.fromisoformat(r['first_shortage_date']))} (up to {_n(r['peak'])})"
                if r["first_shortage_date"] else "covered for the next 28 days")
-            + f", {r['open_pos']} open PO line(s)." for r in rows) or "That part has no demand or source at any plant."
+            + f", {plural(r['open_pos'], 'open PO line')}." for r in rows) or "That part has no demand or source at any plant."
         res["columns"] = [{"key": "part_number", "label": "Part"}, {"key": "plant_code", "label": "Plant"},
                           {"key": "stock", "label": "Usable stock", "type": "number"},
                           {"key": "first_shortage_date", "label": "First shortage", "type": "date"},

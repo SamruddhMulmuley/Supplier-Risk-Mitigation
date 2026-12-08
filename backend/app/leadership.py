@@ -12,6 +12,11 @@ Rules (see README):
 - Revenue at risk = finished units the projected shortages leave unbuilt x product price, over the
   28-day horizon of the exceptions queue. A product short of two parts counts once (the larger).
   Products without a price add nothing and are flagged.
+- Margin at risk = revenue at risk x the product's gross margin %. Products without a margin add
+  nothing and are flagged.
+- A shortage that rests on a data gap (no stock count on record, so stock was counted as zero) is not
+  in the headline figures: it may not be real. It is listed under "Data gaps to fix" with what it
+  would put at risk if it were.
 - A risk's supplier is the primary approved source of the part at that plant.
 - "Change" compares with the latest snapshot at least 30 days old (for a report, the previous
   month's last snapshot).
@@ -33,6 +38,7 @@ from sqlalchemy.orm import Session
 from . import chain as CH, services as S
 from .models import (Action, ApprovedSource, Decision, ExceptionItem, ExecSnapshot, Incident, InventorySnapshot,
                      Part, Plant, Scenario, Supplier, SupplierSite, utcnow)
+from .text import day, plural
 
 HORIZON_DAYS = 28
 CHANGE_DAYS = 30
@@ -43,6 +49,8 @@ OPEN_PLAN = ("proposed", "approved", "completed")
 # what each figure means, its unit, and which direction is good (for the dashboard and the report)
 FIGURES = {
     "revenue_at_risk": ("Revenue at risk, 28 days", "money", "down"),
+    "margin_at_risk": ("Margin at risk, 28 days", "money", "down"),
+    "data_gaps": ("Shortages resting on missing data", "count", "down"),
     "parts_short": ("Parts projected short", "count", "down"),
     "parts_short_critical": ("Critical (A) parts projected short", "count", "down"),
     "single_source_revenue_per_day": ("Revenue per day on single-source parts", "money", "down"),
@@ -101,11 +109,13 @@ def shortages(db: Session, t: date) -> tuple[list[dict], dict]:
     plants = {p.id: p for p in db.scalars(select(Plant))}
     sups, plans = _primary_suppliers(db), _open_plans(db)
     rows, results = [], []
+    gap_results = []
     for it in items:
         units = float((it.payload or {}).get("impact_units") or 0)
         sd = it.shortage_date or it.key_date
         ds = CH.downstream(db, it.part_id, it.plant_id, units, sd)
-        results.append(ds)
+        gap = (it.payload or {}).get("data_gap")
+        (gap_results if gap else results).append(ds)
         part, plant = parts[it.part_id], plants[it.plant_id]
         unknown = any(p["price_per_unit"] is None for p in ds["products"]) or not ds["products"]
         plan = plans.get((it.part_id, it.plant_id))
@@ -114,19 +124,26 @@ def shortages(db: Session, t: date) -> tuple[list[dict], dict]:
                      "plant_id": it.plant_id, "plant_code": plant.code, "shortage_date": _iso(sd),
                      "days_away": (sd - t).days if sd else None, "units_short": _r(units, 1),
                      "revenue_at_risk": ds["revenue_at_risk"], "revenue_unknown": unknown,
+                     "margin_at_risk": ds.get("margin_at_risk"), "data_gap": gap,
+                     "forecast_only": bool((it.payload or {}).get("forecast_only")),
                      "customers": [c["customer"] for c in ds["customers"]],
                      "suppliers": sups.get((it.part_id, it.plant_id), []), "owner": it.owner,
                      "queue_status": it.status, "exception_id": it.id,
                      "plan": None if plan is None else {"decision_id": plan.id, "status": plan.status,
                                                         "label": _decision_label(plan)},
                      "link": f"/parts/{it.part_id}?plant={it.plant_id}"})
-    rows.sort(key=lambda r: (-(r["revenue_at_risk"] or 0), r["shortage_date"] or "9999", r["part_number"]))
-    return rows, CH.combine(results) if results else {"customers": [], "revenue_at_risk": 0.0, "flags": [],
-                                                     "finished_units_short": 0.0, "products": []}
+    rows.sort(key=lambda r: (bool(r["data_gap"]), -(r["revenue_at_risk"] or 0), r["shortage_date"] or "9999",
+                             r["part_number"]))
+    empty = {"customers": [], "revenue_at_risk": 0.0, "margin_at_risk": 0.0, "margin_unknown": False, "flags": [],
+             "finished_units_short": 0.0, "products": []}
+    together = CH.combine(results) if results else empty
+    together["unconfirmed"] = CH.combine(gap_results) if gap_results else empty
+    return rows, together
 
 
 def figures(db: Session, t: date) -> dict:
     risks, together = shortages(db, t)
+    confirmed = [r for r in risks if not r["data_gap"]]
     from .evaluation import latest_assessments
     from .signals import part_commodity_exposure
     sp = CH.single_points(db, t)
@@ -137,10 +154,15 @@ def figures(db: Session, t: date) -> dict:
         Decision.approved_at.is_not(None), Decision.approved_at >= since,
         Decision.status.in_(("approved", "completed", "verified")))) or 0.0
     f = {"revenue_at_risk": _r(together["revenue_at_risk"] or 0.0),
-         "revenue_unknown": any(r["revenue_unknown"] for r in risks),
+         "revenue_unknown": any(r["revenue_unknown"] for r in confirmed),
+         "margin_at_risk": _r(together.get("margin_at_risk") or 0.0),
+         "margin_unknown": bool(together.get("margin_unknown")),
          "finished_units_short": together["finished_units_short"] or 0.0,
-         "parts_short": len(risks),
-         "parts_short_critical": sum(1 for r in risks if r["criticality"] == "A"),
+         "parts_short": len(confirmed),
+         "parts_short_critical": sum(1 for r in confirmed if r["criticality"] == "A"),
+         "parts_short_forecast_only": sum(1 for r in confirmed if r["forecast_only"]),
+         "data_gaps": len(risks) - len(confirmed),
+         "revenue_unconfirmed": _r(together["unconfirmed"]["revenue_at_risk"] or 0.0),
          "single_source_revenue_per_day": sp["revenue_per_day_exposed"] or 0.0,
          "single_points": sum(1 for x in sp["items"] if x["severity"] == "high"),
          "commodity_cost_per_day": _r(sum(max(p["cost_change_per_day"] or 0, 0) for p in commodity)),
@@ -153,13 +175,14 @@ def figures(db: Session, t: date) -> dict:
          "decisions_awaiting": db.scalar(select(func.count()).select_from(Decision).where(
              Decision.status == "proposed")) or 0,
          "response_spend_30d": _r(spend)}
-    return {"figures": f, "risks": risks, "customers": together["customers"], "flags": together["flags"]}
+    return {"figures": f, "risks": confirmed, "data_gaps": [r for r in risks if r["data_gap"]],
+            "customers": together["customers"], "flags": together["flags"]}
 
 
 def _trim(r: dict) -> dict:
     return {k: r[k] for k in ("key", "part_id", "part_number", "description", "criticality", "plant_id", "plant_code",
                               "shortage_date", "units_short", "uom", "revenue_at_risk", "revenue_unknown", "customers",
-                              "suppliers", "owner", "plan")}
+                              "suppliers", "owner", "plan")} | {"margin_at_risk": r.get("margin_at_risk")}
 
 
 def record_snapshot(db: Session, t: date, now: Optional[dict] = None) -> ExecSnapshot:
@@ -274,20 +297,20 @@ def decision_outcomes(db: Session, t: date) -> dict:
                     outcome = "worked" if left <= 0 else "fell_short"
         if stockout is not None:
             outcome = "fell_short"
-            evidence.insert(0, f"Stock ran out at {plants[d.plant_id].code} on {stockout.as_of.isoformat()}.")
+            evidence.insert(0, f"Stock ran out at {plants[d.plant_id].code} on {day(stockout.as_of)}.")
         elif outcome is None:
             if t < end:
                 outcome = "too_early"
-                evidence.append(f"The plan runs to {end.isoformat()}; no stock-out recorded so far.")
+                evidence.append(f"The plan runs to {day(end)}; no stock-out recorded so far.")
             elif not snaps:
                 outcome = "no_data"
-                evidence.append(f"No stock was recorded at {plants[d.plant_id].code} between {approved.isoformat()} "
-                                f"and {end.isoformat()}, so the outcome cannot be checked.")
+                evidence.append(f"No stock was recorded at {plants[d.plant_id].code} between {day(approved)} "
+                                f"and {day(end)}, so the outcome cannot be checked.")
             else:
                 outcome = "worked"
                 low = min(snaps, key=lambda s: s.usable_qty)
-                evidence.append(f"No stock-out recorded to {end.isoformat()} ({len(snaps)} stock count(s); lowest "
-                                f"{low.usable_qty:g} on {low.as_of.isoformat()}).")
+                evidence.append(f"No stock-out recorded to {day(end)} ({plural(len(snaps), 'stock count')}; lowest "
+                                f"{low.usable_qty:g} on {day(low.as_of)}).")
         revenue = None
         if units_covered:
             revenue = CH.downstream(db, d.part_id, d.plant_id, units_covered)["revenue_at_risk"]
@@ -335,12 +358,14 @@ def dashboard(db: Session, t: date) -> dict:
     return {"as_of": t.isoformat(), "figures": now["figures"], "labels": {k: v[0] for k, v in FIGURES.items()},
             "compared_with": prev.as_of.isoformat() if prev else None,
             "changes": changes(now["figures"], prev.figures if prev else None),
-            "top_risks": now["risks"][:TOP_N], "risks_total": len(now["risks"]),
+            "top_risks": now["risks"][:TOP_N], "risks_total": len(now["risks"]), "data_gaps": now["data_gaps"],
             "by_customer": now["customers"], "by_supplier": _by_supplier(now["risks"]), "flags": now["flags"],
             "trend": weekly(trend(db, t)), "outcomes": outcomes, "incidents": incidents,
             "basis": "Revenue at risk = finished units the projected shortages (next 28 days) leave unbuilt x product "
-                     "price; a product short of two parts counts once. Change is against the figures recorded on "
-                     f"{prev.as_of.isoformat() if prev else 'no earlier date'}."}
+                     "price; a product short of two parts counts once. Margin at risk applies each product's gross "
+                     "margin. Shortages that rest on missing data (no stock count) are left out and listed as data "
+                     "gaps to fix. Change is against the figures recorded on "
+                     f"{day(prev.as_of) if prev else 'no earlier date'}."}
 
 
 # =========================================================================== monthly report
@@ -415,15 +440,25 @@ def monthly_report(db: Session, month: str, t: date) -> dict:
     if c:
         word = "up" if c["delta"] > 0 else "down" if c["delta"] < 0 else "unchanged"
         summary.append(f"Revenue at risk over the next 28 days is {_money(rar)}"
-                       + (f", {word} {_money(abs(c['delta']))} since {prev.as_of.strftime('%d %b')}."
-                          if word != "unchanged" else f", unchanged since {prev.as_of.strftime('%d %b')}."))
+                       + (f", {word} {_money(abs(c['delta']))} since {day(prev.as_of)}."
+                          if word != "unchanged" else f", unchanged since {day(prev.as_of)}."))
     else:
         summary.append(f"Revenue at risk over the next 28 days is {_money(rar)}.")
-    summary.append(f"{cur.get('parts_short', 0)} part(s) may run short in the next 28 days, "
-                   f"{cur.get('parts_short_critical', 0)} of them critical.")
+    if cur.get("margin_at_risk"):
+        summary.append(f"Margin at risk is {_money(cur['margin_at_risk'])}"
+                       + (" (some products have no margin on record, so this is a lower bound)."
+                          if cur.get("margin_unknown") else "."))
+    summary.append(f"{plural(cur.get('parts_short', 0), 'part')} may run short in the next 28 days, "
+                   f"{cur.get('parts_short_critical', 0)} of them critical"
+                   + (f", {cur['parts_short_forecast_only']} only against forecast."
+                      if cur.get("parts_short_forecast_only") else "."))
+    if cur.get("data_gaps"):
+        summary.append(f"{plural(cur['data_gaps'], 'more shortage')} {'rests' if cur['data_gaps'] == 1 else 'rest'} on "
+                       f"missing data (no stock count) and {'is' if cur['data_gaps'] == 1 else 'are'} left out of these "
+                       f"figures until the stock is counted ({_money(cur.get('revenue_unconfirmed'))} of revenue if real).")
     if risks:
         r = risks[0]
-        summary.append(f"Biggest risk: {r['part_number']} at {r['plant_code']}, short from {r['shortage_date']}, "
+        summary.append(f"Biggest risk: {r['part_number']} at {r['plant_code']}, short from {day(r['shortage_date'])}, "
                        f"{_money(r['revenue_at_risk'])} of revenue"
                        + (f" ({', '.join(r['customers'][:3])})" if r["customers"] else "")
                        + (f"; plan in place: {r['plan']['label']} ({r['plan']['status']})." if r.get("plan")
@@ -434,8 +469,8 @@ def monthly_report(db: Session, month: str, t: date) -> dict:
         te = sum(1 for r in decisions if r["outcome"] == "too_early")
         summary.append(f"Decisions: {w} worked, {fs} fell short, {te} too early to judge; "
                        f"{_money(sum(r['cost'] or 0 for r in in_month))} approved this month.")
-    summary.append(f"{cur.get('suppliers_high_risk', 0)} supplier(s) at high or critical risk; "
-                   f"{cur.get('incidents_open', 0)} incident(s) open; {cur.get('actions_overdue', 0)} supplier action(s) overdue.")
+    summary.append(f"{plural(cur.get('suppliers_high_risk', 0), 'supplier')} at high or critical risk; "
+                   f"{plural(cur.get('incidents_open', 0), 'incident')} open; {plural(cur.get('actions_overdue', 0), 'supplier action')} overdue.")
     return {"month": month, "title": f"Supply risk report - {_month_name(first)}", "period_start": first.isoformat(),
             "period_end": last.isoformat(), "as_of": as_of.isoformat(), "live": live,
             "compared_with": prev.as_of.isoformat() if prev else None,

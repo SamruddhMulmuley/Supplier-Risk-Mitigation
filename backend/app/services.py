@@ -16,6 +16,7 @@ from . import engine as E
 from .models import (ApprovedSource, AuditLog, CapacityPool, Decision, DemandLine, ImportBatch, Incident,
                      IncidentSite, InventoryLot, InventorySnapshot, SiteClosure, Part, Plant, POLine, QualificationEvidence, ReceiptRecord, Supplier,
                      SupplierSite, utcnow)
+from .text import day, plural
 
 STALE_INVENTORY_DAYS = 3
 ALLOCATING_STATUSES = ("proposed", "approved", "completed", "verified")
@@ -136,9 +137,9 @@ def gather_inputs(db: Session, part_id: int, plant_id: int, start: date, horizon
         opening, quarantined, inv_as_of = inv.usable_qty, inv.quarantined_qty, inv.as_of.isoformat()
         age = (start - inv.as_of).days
         if age > STALE_INVENTORY_DAYS:
-            flags.append(E.InputFlag("Usable stock", "stale", f"snapshot {inv.as_of} is {age} days old"))
+            flags.append(E.InputFlag("Usable stock", "stale", f"snapshot {day(inv.as_of)} is {age} days old"))
         else:
-            flags.append(E.InputFlag("Usable stock", "confirmed", f"snapshot {inv.as_of}"))
+            flags.append(E.InputFlag("Usable stock", "confirmed", f"snapshot {day(inv.as_of)}"))
         if inv.quarantined_qty:
             notes.append(f"{inv.quarantined_qty:g} quarantined units excluded from usable stock")
         held, refs = containment_held(db, part_id, plant_id, inv.as_of, containment_exclude)
@@ -150,7 +151,7 @@ def gather_inputs(db: Session, part_id: int, plant_id: int, start: date, horizon
                          + (f": {', '.join(refs[:4])}" if refs else ""))
     lots = held_lots(db, part_id, plant_id)
     if lots:
-        notes.append(f"{sum(x.qty for x in lots):g} units held in {len(lots)} lot(s) are not counted as usable: "
+        notes.append(f"{sum(x.qty for x in lots):g} units held in {plural(len(lots), 'lot')} are not counted as usable: "
                      + ", ".join(f"{x.lot_number} {x.qty:g} ({x.hold_reason or x.status}, release "
                                  f"{x.expected_release_date or 'unknown'})" for x in lots[:4]))
 
@@ -159,8 +160,11 @@ def gather_inputs(db: Session, part_id: int, plant_id: int, start: date, horizon
         DemandLine.part_id == part_id, DemandLine.plant_id == plant_id,
         DemandLine.demand_date >= start, DemandLine.demand_date <= end)).all()
     demand = {d.demand_date: d.qty for d in dem_rows}
+    # firm customer orders only (Batch 15): a line with no split counts as all firm
+    firm = {d.demand_date: (d.qty if d.firm_qty is None else min(d.firm_qty, d.qty)) for d in dem_rows}
     if demand_overrides:
         demand.update(demand_overrides)
+        firm.update(demand_overrides)
     if not dem_rows:
         flags.append(E.InputFlag("Demand", "unknown", "no dated demand in horizon"))
     else:
@@ -193,7 +197,7 @@ def gather_inputs(db: Session, part_id: int, plant_id: int, start: date, horizon
                          "note": f"dock {commit} + {plant.inspection_days}d inspection"
                                  + (" (after cutoff, +1d)" if po.arrival_time and po.arrival_time > plant.receipt_cutoff else "")})
     if unconfirmed:
-        flags.append(E.InputFlag("PO confirmations", "assumed", f"{unconfirmed} open PO line(s) not confirmed by supplier"))
+        flags.append(E.InputFlag("PO confirmations", "assumed", f"{plural(unconfirmed, 'open PO line')} not confirmed by supplier"))
 
     return {
         "part": {"id": part.id, "part_number": part.part_number, "uom": part.uom,
@@ -203,6 +207,8 @@ def gather_inputs(db: Session, part_id: int, plant_id: int, start: date, horizon
         "start_date": start.isoformat(), "horizon_days": horizon,
         "opening_usable": opening, "quarantined": quarantined, "inventory_as_of": inv_as_of,
         "demand": {k.isoformat(): v for k, v in sorted(demand.items())},
+        "demand_firm": {k.isoformat(): v for k, v in sorted(firm.items())},
+        "forecast_in_demand": any(abs(firm.get(k, 0) - v) > 1e-9 for k, v in demand.items()),
         "receipts": receipts, "receipts_excluded_at_load": excluded,
         "flags": [f.__dict__ for f in flags], "notes": notes,
     }
@@ -295,7 +301,7 @@ def _freeze_alternate(db, src: ApprovedSource, part: Part, plant: Plant, start: 
         arrival = ship + timedelta(days=lead["transit_days"] + (plant.inspection_days or 0))
         plain = start + timedelta(days=sum(lead.values()) + (plant.inspection_days or 0))
         if arrival > plain:
-            calendar_note = f"{(arrival - plain).days} day(s) later because the site is closed ({'; '.join(hit)})"
+            calendar_note = f"{plural((arrival - plain).days, 'day')} later because the site is closed ({'; '.join(hit)})"
         st = "confirmed" if all(k in (src.verified_fields or []) for k in lead) else "assumed"
         alt_flags.append({"name": f"Lead time {src.site.code}", "status": st,
                           "note": f"activation {src.activation_days} + production {src.production_days} working days, "
@@ -348,7 +354,7 @@ def _freeze_response(db, r: dict, part: Part, plant: Plant, start: date, horizon
                 "freight_cost": float(r.get("freight_cost") or 0),
                 "donor": {k: din[k] for k in ("opening_usable", "demand", "receipts", "flags")},
                 "flags": [{"name": f"Transfer from {donor.code}", "status": "assumed",
-                           "note": f"{days} day(s) door to door; already-inspected stock, no inspection at receipt"}]}
+                           "note": f"{plural(days, 'day')} door to door; already-inspected stock, no inspection at receipt"}]}
     if t == "expedite":
         po = db.get(POLine, int(r["po_line_id"]))
         if po is None or po.part_id != part.id or po.plant_id != plant.id or po.status != "open":
@@ -361,7 +367,7 @@ def _freeze_response(db, r: dict, part: Part, plant: Plant, start: date, horizon
                 "new_dock_date": new_dock.isoformat(), "new_usable_date": new_usable.isoformat(),
                 "cost": float(r.get("cost") or 0),
                 "flags": [{"name": f"Expedite {po.po_number}/{po.line_number}", "status": "assumed",
-                           "note": f"supplier to ship by {new_dock} instead of {po.commit_date} - not yet confirmed"}]}
+                           "note": f"supplier to ship by {day(new_dock)} instead of {day(po.commit_date)} - not yet confirmed"}]}
     lot = db.get(InventoryLot, int(r["lot_id"]))
     if lot is None or lot.part_id != part.id or lot.plant_id != plant.id or lot.status not in ("hold", "quarantine"):
         raise ValueError("lot release needs a lot on hold for this part at this plant")
@@ -484,7 +490,7 @@ def _apply_responses(resp_list: list[dict], kept: list[E.Receipt], blocked_refs:
                         donor_first_shortage_after=_iso(after.first_shortage_date),
                         donor_backlog_after=after.ending_backlog)
             if after.first_shortage_date and after.first_shortage_date != before.first_shortage_date:
-                info["flags"].append(f"{r['from_plant_code']} would then run short on {after.first_shortage_date} "
+                info["flags"].append(f"{r['from_plant_code']} would then run short on {day(after.first_shortage_date)} "
                                      + (f"({after.ending_backlog:g} still short by day {horizon})" if after.ending_backlog
                                         else f"(recovers by day {horizon})"))
             if qty > 0:
@@ -774,7 +780,8 @@ def backup_readiness_for(db: Session, part_id: int, plant_id: int, backup_source
         if unknown:
             # lead time unknown is not zero: do not report an arrival day or a gap we cannot calculate
             r["status"] = "unknown"
-            for k in ("earliest_backup_usable_date", "earliest_backup_usable_day", "uncovered_days", "uncovered_from",
+            for k in ("earliest_backup_usable_date", "earliest_backup_usable_day", "time_to_recover_days",
+                      "uncovered_days", "uncovered_from",
                       "uncovered_to", "units_short_before_backup", "gating_constraint"):
                 r[k] = None
             r["what_would_close_gap"] = [c for c in r["what_would_close_gap"] if not c.startswith(("Cut backup", "Hold "))]
@@ -784,6 +791,10 @@ def backup_readiness_for(db: Session, part_id: int, plant_id: int, backup_source
                     i["value"], i["status"] = None, "unknown"
         if b.approval_status != "approved":
             r["what_would_close_gap"].insert(0, f"Backup approval status is '{b.approval_status}' - complete approval")
+        r["compliance_blocked"] = b.site.supplier.compliance_status == "blocked"
+        if r["compliance_blocked"]:
+            r["what_would_close_gap"].insert(0, f"{b.site.supplier.name} is blocked by compliance screening: "
+                                                "this backup cannot be used until that is resolved")
         out.append(r)
     return {**base, "status": out[0]["status"], "backups": out}
 
@@ -832,12 +843,34 @@ def daily_exceptions(db: Session, horizon: int = 28) -> dict:
     for pid, plid in combos:
         fr, p = base_proj(pid, plid)
         if p.first_shortage_date:
-            ex(type="projected_shortage", severity="high" if parts[pid].criticality == "A" else "medium",
+            sev = "high" if parts[pid].criticality == "A" else "medium"
+            uom = parts[pid].uom
+            extra: dict = {"data_gap": None, "forecast_only": False, "firm_shortage_date": None}
+            title = f"Projected shortage on {day(p.first_shortage_date)} (day {p.first_shortage_day})"
+            what = f"Backlog {p.ending_backlog:g} {uom} at end of {horizon}-day horizon"
+            if fr.get("forecast_in_demand"):
+                fp = E.project("firm", t, horizon, fr["opening_usable"] or 0,
+                               {date.fromisoformat(k): v for k, v in fr["demand_firm"].items()}, _receipts(fr["receipts"]))
+                extra["firm_shortage_date"] = _iso(fp.first_shortage_date)
+                if fp.first_shortage_date is None:
+                    # short only against forecast: real, but less urgent than a firm customer order
+                    extra["forecast_only"] = True
+                    sev = "medium" if sev == "high" else "low"
+                    title = f"Projected shortage on {day(p.first_shortage_date)} against forecast only"
+                    what += "; firm customer orders are covered"
+                else:
+                    what += f"; firm orders short from {day(fp.first_shortage_date)} ({fp.ending_backlog:g} {uom})"
+            if fr["opening_usable"] is None:
+                # with no stock count the shortage may not be real: fix the data before acting on it
+                extra["data_gap"] = "no stock count on record"
+                title = f"Possible shortage on {day(p.first_shortage_date)}: no stock count on record"
+                what = ("Stock is unknown and counted as zero, so this may not be a real shortage. "
+                        "Count the stock or load an inventory snapshot. " + what)
+            ex(type="projected_shortage", severity=sev,
                key_date=p.first_shortage_date.isoformat(), part_id=pid, plant_id=plid,
-               title=f"Projected shortage on {p.first_shortage_date} (day {p.first_shortage_day})",
-               what_changed=f"Backlog {p.ending_backlog:g} {parts[pid].uom} at end of {horizon}-day horizon",
+               title=title, what_changed=what,
                shortage_date_now=p.first_shortage_date.isoformat(), shortage_date_before=None,
-               moves_shortage=None, impact_units=p.ending_backlog,
+               moves_shortage=None, impact_units=p.ending_backlog, **extra,
                record={"entity": "part_plant", "id": f"{pid}-{plid}", "link": f"/parts/{pid}?plant={plid}"})
 
     # --- PO changes, late and unconfirmed
@@ -854,9 +887,9 @@ def daily_exceptions(db: Session, horizon: int = 28) -> dict:
             ex(type=kind, severity="high" if moved and now_p.first_shortage_date else "medium",
                key_date=(now_p.first_shortage_date or po.commit_date).isoformat(),
                part_id=po.part_id, plant_id=po.plant_id, owner=po.buyer or None,
-               title=f"PO {ref} commitment moved {po.previous_commit_date:%a %d %b} -> {po.commit_date:%a %d %b}",
-               what_changed=f"Supplier commitment changed from {po.previous_commit_date} to {po.commit_date} "
-                            f"(original {po.original_commit_date})",
+               title=f"PO {ref} commitment moved {day(po.previous_commit_date)} → {day(po.commit_date)}",
+               what_changed=f"Supplier commitment changed from {day(po.previous_commit_date)} to {day(po.commit_date)} "
+                            f"(original {day(po.original_commit_date)})",
                previous_commit_date=_iso(po.previous_commit_date), revised_commit_date=_iso(po.commit_date),
                original_commit_date=_iso(po.original_commit_date),
                changed_at=po.commit_changed_at.isoformat() if po.commit_changed_at else None,
@@ -866,14 +899,14 @@ def daily_exceptions(db: Session, horizon: int = 28) -> dict:
         if po.commit_date and po.commit_date < t:
             ex(type="po_late", severity="high", key_date=po.commit_date.isoformat(),
                part_id=po.part_id, plant_id=po.plant_id, owner=po.buyer or None,
-               title=f"PO {ref} past due (committed {po.commit_date})",
+               title=f"PO {ref} past due (committed {day(po.commit_date)})",
                what_changed=f"{po.qty:g} {po.uom} not received; {(t - po.commit_date).days} days late",
                impact_units=po.qty, moves_shortage=None, record=rec)
         if not po.confirmed and po.commit_date and po.commit_date <= t + timedelta(days=14):
             ex(type="po_unconfirmed", severity="medium", key_date=po.commit_date.isoformat(),
                part_id=po.part_id, plant_id=po.plant_id, owner=po.buyer or None,
                title=f"PO {ref} not confirmed by supplier",
-               what_changed=f"Due {po.commit_date}, {po.qty:g} {po.uom}; projection assumes it arrives",
+               what_changed=f"Due {day(po.commit_date)}, {po.qty:g} {po.uom}; projection assumes it arrives",
                impact_units=po.qty, moves_shortage=None, record=rec)
 
     # --- demand increases / pull-ins
@@ -895,8 +928,8 @@ def daily_exceptions(db: Session, horizon: int = 28) -> dict:
         ex(type="demand_pull_in" if pulled else "demand_increase",
            severity="high" if moved and now_p.first_shortage_date else "medium",
            key_date=(now_p.first_shortage_date or first).isoformat(), part_id=pid, plant_id=plid,
-           title=f"Demand up {inc:g} {parts[pid].uom} from {first}",
-           what_changed="; ".join(f"{d.demand_date}: {format(d.previous_qty, 'g') if d.previous_qty is not None else 'none'} -> {d.qty:g}"
+           title=f"Demand up {inc:g} {parts[pid].uom} from {day(first)}",
+           what_changed="; ".join(f"{day(d.demand_date)}: {format(d.previous_qty, 'g') if d.previous_qty is not None else 'none'} → {d.qty:g}"
                                   for d in sorted(lines, key=lambda x: x.demand_date)[:5]),
            shortage_date_before=_iso(before.first_shortage_date), shortage_date_now=_iso(now_p.first_shortage_date),
            moves_shortage=moved, impact_units=inc,
@@ -915,7 +948,7 @@ def daily_exceptions(db: Session, horizon: int = 28) -> dict:
         elif inv is not None and (t - inv.as_of).days > STALE_INVENTORY_DAYS:
             ex(type="inventory_stale", severity="medium", key_date=t.isoformat(), part_id=pid, plant_id=plid,
                title=f"Inventory snapshot is {(t - inv.as_of).days} days old",
-               what_changed=f"Last snapshot {inv.as_of}: {inv.usable_qty:g} usable", impact_units=0,
+               what_changed=f"Last snapshot {day(inv.as_of)}: {inv.usable_qty:g} usable", impact_units=0,
                moves_shortage=None,
                record={"entity": "inventory", "id": inv.id, "link": f"/parts/{pid}?plant={plid}"})
 
@@ -946,7 +979,7 @@ def daily_exceptions(db: Session, horizon: int = 28) -> dict:
         for b in br.get("backups", []):
             if b["status"] == "gap":
                 ex(type="backup_gap", severity="high", key_date=b["first_uncovered_date"], part_id=pid, plant_id=plid,
-                   title=f"Backup {b['site_code']} too slow: {b['uncovered_days']} uncovered day(s) if primary fails",
+                   title=f"Backup {b['site_code']} too slow: {plural(b['uncovered_days'], 'uncovered day')} if primary fails",
                    what_changed=f"Stock covers to day {b['first_uncovered_day'] - 1}; earliest usable backup receipt "
                                 f"day {b['earliest_backup_usable_day']} ({b['gating_constraint']} gating)",
                    impact_units=b["units_short_before_backup"], moves_shortage=None,
@@ -964,8 +997,8 @@ def daily_exceptions(db: Session, horizon: int = 28) -> dict:
         ex(type="qualification_expiring" if q.expiry_date >= t else "qualification_expired",
            severity="medium" if q.expiry_date >= t else "high", key_date=q.expiry_date.isoformat(),
            part_id=s.part_id, plant_id=s.plant_id,
-           title=f"{q.evidence_type} {q.reference} at {site.code} {'expires' if q.expiry_date >= t else 'expired'} {q.expiry_date}",
-           what_changed=f"Affects {len(srcs)} approved source(s) at this site", impact_units=0, moves_shortage=None,
+           title=f"{q.evidence_type} {q.reference} at {site.code} {'expires' if q.expiry_date >= t else 'expired'} {day(q.expiry_date)}",
+           what_changed=f"Affects {plural(len(srcs), 'approved source')} at this site", impact_units=0, moves_shortage=None,
            owner=s.buyer or None,
            record={"entity": "qualification", "id": q.id, "link": f"/suppliers/{site.supplier_id}"})
 

@@ -1,1 +1,1 @@
-supplier_code,name,country,owner
+supplier_code,name,country,owner,compliance_status,compliance_screened_on,compliance_notes

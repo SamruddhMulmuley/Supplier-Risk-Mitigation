@@ -25,12 +25,19 @@ def _db():
 def test_dashboard_figures_top_risks_and_change(viewer):
     d = viewer.get("/api/leadership/dashboard").json()
     f = d["figures"]
-    assert f["parts_short"] == 5 and f["parts_short_critical"] == 3
-    assert f["revenue_at_risk"] == 3_092_000.0 and f["revenue_unknown"] is False
+    # CLP-600 @ PLT-B has no stock count, so its shortage may not be real: it is a data gap, not in the totals
+    assert f["parts_short"] == 4 and f["parts_short_critical"] == 3
+    assert f["revenue_at_risk"] == 2_241_360.0 and f["revenue_unknown"] is False
+    assert f["data_gaps"] == 1 and f["revenue_unconfirmed"] == 1_632_000.0
+    # margin at risk: each product's revenue at risk x its gross margin
+    assert f["margin_at_risk"] == 417_236.8 and f["margin_unknown"] is False
     assert f["suppliers_high_risk"] == 2 and f["actions_overdue"] == 2
+    gap = d["data_gaps"][0]
+    assert (gap["part_number"], gap["plant_code"], gap["shortage_date"]) == ("CLP-600", "PLT-B", "2026-12-07")
+    assert gap["data_gap"] == "no stock count on record" and gap["customers"] == ["Northway Motors", "Coastal Marine"]
+    assert all(not r["data_gap"] for r in d["top_risks"])
     top = d["top_risks"][0]
-    assert (top["part_number"], top["plant_code"], top["shortage_date"]) == ("CLP-600", "PLT-B", "2026-12-07")
-    assert top["suppliers"] == [] and top["customers"] == ["Northway Motors", "Coastal Marine"]
+    assert (top["part_number"], top["plant_code"]) == ("VLV-400", "PLT-A") and top["revenue_at_risk"] == 1_460_000.0
     # sorted by revenue, highest first
     revs = [r["revenue_at_risk"] for r in d["top_risks"]]
     assert revs == sorted(revs, reverse=True)
@@ -40,8 +47,8 @@ def test_dashboard_figures_top_risks_and_change(viewer):
     # change against the latest figures at least 30 days old (sample history, 2026-10-31)
     assert d["compared_with"] == "2026-10-31"
     c = d["changes"]["revenue_at_risk"]
-    assert c["direction"] == "up" and c["good"] is False and c["delta"] == round(3_092_000.0 - c["previous"], 2)
-    assert d["by_supplier"][0]["supplier"] == "(no approved source)"
+    assert c["direction"] == "up" and c["good"] is False and c["delta"] == round(2_241_360.0 - c["previous"], 2)
+    assert d["by_supplier"][0]["supplier"] == "Precision Valve Co."
 
 
 def test_total_counts_a_product_once_when_two_parts_are_short(viewer):
@@ -50,6 +57,7 @@ def test_total_counts_a_product_once_when_two_parts_are_short(viewer):
     assert per_risk > d["figures"]["revenue_at_risk"]  # Northway's product is short of several parts
     with _db() as db:
         risks, _ = L.shortages(db, TODAY)
+        risks = [r for r in risks if not r["data_gap"]]
         combined = CH.combine([CH.downstream(db, r["part_id"], r["plant_id"], r["units_short"],
                                              date.fromisoformat(r["shortage_date"])) for r in risks])
     assert round(combined["revenue_at_risk"], 2) == d["figures"]["revenue_at_risk"]
@@ -65,8 +73,8 @@ def test_each_refresh_records_one_snapshot_per_day(analyst):
         queue.refresh(db, "test")
         assert db.scalar(select(func.count()).select_from(ExecSnapshot)) == n
         today = db.scalars(select(ExecSnapshot).where(ExecSnapshot.as_of == TODAY)).one()
-        assert today.source == "refresh" and len(today.top_risks) == 5
-        assert today.top_risks[0]["part_number"] == "CLP-600"
+        assert today.source == "refresh" and len(today.top_risks) == 4
+        assert today.top_risks[0]["part_number"] == "VLV-400"
     trend = analyst.get("/api/leadership/dashboard").json()["trend"]
     dates = [p["date"] for p in trend]
     assert dates[-1] == TODAY.isoformat() and dates == sorted(dates)
@@ -82,9 +90,9 @@ def test_decision_outcomes(viewer):
     buf = by["buffer build"]
     assert buf["outcome"] == "too_early" and buf["window_end"] == "2026-12-29"
     gsk = by["Pull in 300 gaskets from Northline"]
-    assert gsk["outcome"] == "fell_short" and gsk["evidence"][0] == "Stock ran out at PLT-A on 2026-11-15."
+    assert gsk["outcome"] == "fell_short" and gsk["evidence"][0] == "Stock ran out at PLT-A on Sun, Nov 15."
     brk = by["Expedite 400 brackets by air"]
-    assert brk["outcome"] == "worked" and "lowest 95 on 2026-11-07" in brk["evidence"][0]
+    assert brk["outcome"] == "worked" and "lowest 95 on Sat, Nov 7" in brk["evidence"][0]
     assert brk["units_covered"] == 400 and brk["revenue_protected"] > 0
     vlv = next(r for r in o["decisions"] if r["part_number"] == "VLV-400")
     # judged by the replay of the past incident with the real restart date
@@ -105,7 +113,7 @@ def test_outcome_needs_stock_counts_and_follows_new_ones(viewer):
                                  usable_qty=0))
         db.commit()
     r = next(x for x in viewer.get("/api/leadership/decision-outcomes").json()["decisions"] if x["decision_id"] == did)
-    assert r["outcome"] == "fell_short" and r["evidence"][0] == "Stock ran out at PLT-A on 2026-11-11."
+    assert r["outcome"] == "fell_short" and r["evidence"][0] == "Stock ran out at PLT-A on Wed, Nov 11."
     with _db() as db:
         for s in db.scalars(select(InventorySnapshot).where(InventorySnapshot.part_id == d.part_id,
                                                             InventorySnapshot.plant_id == d.plant_id,
@@ -122,14 +130,18 @@ def test_monthly_report_live_and_past(viewer):
     dec = viewer.get("/api/leadership/report").json()
     assert dec["month"] == "2026-12" and dec["live"] is True and dec["as_of"] == "2026-12-05"
     assert dec["compared_with"] == "2026-11-28"
-    assert dec["summary"][0].startswith("Revenue at risk over the next 28 days is $3.09M, up ")
-    assert dec["summary"][2].startswith("Biggest risk: CLP-600 at PLT-B")
+    assert dec["summary"][0].startswith("Revenue at risk over the next 28 days is $2.24M, up ")
+    assert dec["summary"][0].endswith("since Sat, Nov 28.")
+    assert dec["summary"][1] == "Margin at risk is $417.2k."
+    assert dec["summary"][2] == "4 parts may run short in the next 28 days, 3 of them critical."
+    assert dec["summary"][3].startswith("1 more shortage rests on missing data (no stock count)")
+    assert dec["summary"][4].startswith("Biggest risk: VLV-400 at PLT-A, short from Fri, Dec 25")
     assert dec["months"][:3] == ["2026-12", "2026-11", "2026-10"]
     assert dec["trend"][-1]["date"] == "2026-12-05"
     nov = viewer.get("/api/leadership/report?month=2026-11").json()
     assert nov["live"] is False and nov["as_of"] == "2026-11-28" and nov["compared_with"] == "2026-10-31"
     assert nov["figures"]["revenue_at_risk"] < dec["figures"]["revenue_at_risk"]
-    assert nov["top_risks"] and nov["top_risks"][0]["part_number"] == "CLP-600"
+    assert nov["top_risks"] and nov["top_risks"][0]["part_number"] == "VLV-400"
     labels = {r["label"] for r in nov["decisions"]}
     assert "Pull in 300 gaskets from Northline" in labels  # approved in November
     assert any(i["status"] == "closed" for i in nov["incidents"])  # the Precision Valve tornado closed in November
@@ -171,12 +183,12 @@ def test_report_xlsx_has_the_report_sheets(viewer):
         "Summary", "Top risks", "Decisions", "Incidents", "Weekly trend"]
     risks = ET.fromstring(z.read("xl/worksheets/sheet2.xml"))
     rows = risks.findall(".//m:row", NS)
-    assert len(rows) == 1 + 5
+    assert len(rows) == 1 + 4
     first = rows[1].findall("m:c", NS)
-    assert first[0].find(".//m:t", NS).text == "CLP-600"
+    assert first[0].find(".//m:t", NS).text == "VLV-400"
     # the shortage date is a real Excel date (serial number with a date style)
-    assert first[4].get("s") == "5" and int(first[4].find("m:v", NS).text) == (date(2026, 12, 7) - date(1899, 12, 30)).days
-    assert float(first[7].find("m:v", NS).text) == 1_632_000.0 and first[7].get("s") == "3"
+    assert first[4].get("s") == "5" and int(first[4].find("m:v", NS).text) == (date(2026, 12, 25) - date(1899, 12, 30)).days
+    assert float(first[7].find("m:v", NS).text) == 1_460_000.0 and first[7].get("s") == "3"
 
 
 # --------------------------------------------------------------------------- any table to Excel
@@ -194,7 +206,7 @@ def test_export_any_table(viewer, client):
     sh = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
     rows = sh.findall(".//m:row", NS)
     assert rows[0].find(".//m:t", NS).text == "Supplier actions"
-    assert "2 row(s) as shown on screen" in rows[1].find(".//m:t", NS).text
+    assert "2 rows as shown on screen" in rows[1].find(".//m:t", NS).text
     header, r1, r2 = rows[2], rows[3], rows[4]
     assert [c.find(".//m:t", NS).text for c in header] == ["Action", "Due", "Cost", "Count"]
     c = r1.findall("m:c", NS)

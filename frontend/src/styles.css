@@ -705,3 +705,16 @@ tr.ai-moved td { opacity: .75; }
 @media (max-width: 700px) {
   .ai-ask { flex-direction: column; }
 }
+
+/* ---- Batch 15: grouped sidebar, codes that never wrap, compliance pills ---- */
+aside nav .nav-group { display: flex; flex-direction: column; padding-bottom: 6px; }
+aside nav .nav-group + .nav-group { border-top: 1px solid #223044; padding-top: 6px; }
+aside nav .nav-group-title { color: #7f8b9b; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  padding: 6px 18px 2px; }
+aside nav a { padding-top: 7px; padding-bottom: 7px; }
+td .code, .nowrap { white-space: nowrap; }
+.tts-ttr { display: inline-flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+.tts-ttr .gap { color: var(--red, #c0392b); font-weight: 600; }
+/* the grouped menu scrolls on short screens instead of cutting off the last links */
+aside nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+aside nav a { padding-top: 6px; padding-bottom: 6px; }

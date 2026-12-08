@@ -175,7 +175,7 @@ function RunsDrawer({ conn, onClose }: { conn: any; onClose: () => void }) {
                   {r.message}
                   <div className="muted">
                     {r.source && `${r.source} · `}
-                    {r.rows} row(s){r.batch_id && <> · <Link to="/imports">batch #{r.batch_id}</Link></>}
+                    {fmt.plural(r.rows, "row")}{r.batch_id && <> · <Link to="/imports">batch #{r.batch_id}</Link></>}
                   </div>
                 </td>
               </tr>

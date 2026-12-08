@@ -228,9 +228,35 @@ export default function LeadershipPage() {
       </div>
 
       <div className="kpi-row">
-        {tile("revenue_at_risk", money(f.revenue_at_risk), f.revenue_unknown && <div className="muted small">some products have no price: a lower bound</div>)}
-        {tile("parts_short", String(f.parts_short), <div className="muted small">{f.parts_short_critical} critical (A)</div>)}
-        {tile("single_source_revenue_per_day", money(f.single_source_revenue_per_day), <div className="muted small">{f.single_points} single point(s) of failure</div>)}
+        {tile(
+          "revenue_at_risk",
+          money(f.revenue_at_risk),
+          <div className="muted small">
+            Margin at risk <strong>{money(f.margin_at_risk)}</strong>
+            {f.margin_unknown && " (lower bound: some products have no margin)"}
+            {f.revenue_unknown && <div>some products have no price: a lower bound</div>}
+          </div>,
+        )}
+        {tile(
+          "parts_short",
+          String(f.parts_short),
+          <div className="muted small">
+            {f.parts_short_critical} critical (A)
+            {f.parts_short_forecast_only > 0 && ` · ${f.parts_short_forecast_only} only against forecast`}
+            {f.data_gaps > 0 && (
+              <div>
+                <a href="#data-gaps">+{f.data_gaps} resting on missing data</a>
+              </div>
+            )}
+          </div>,
+        )}
+        {tile(
+          "single_source_revenue_per_day",
+          money(f.single_source_revenue_per_day),
+          <div className="muted small">
+            {f.single_points} single point{f.single_points === 1 ? "" : "s"} of failure
+          </div>,
+        )}
         {tile("suppliers_high_risk", String(f.suppliers_high_risk))}
       </div>
       <div className="kpi-mini">
@@ -261,6 +287,7 @@ export default function LeadershipPage() {
                 <th>Short from</th>
                 <th className="num">Units short</th>
                 <th className="num">Revenue at risk</th>
+                <th className="num">Margin at risk</th>
                 <th>Customers</th>
                 <th>Supplier</th>
                 <th>Owner</th>
@@ -274,16 +301,20 @@ export default function LeadershipPage() {
                     <Link to={r.link}>{r.part_number}</Link> <Badge value={r.criticality} />
                     <div className="muted small">{r.description}</div>
                   </td>
-                  <td>{r.plant_code}</td>
+                  <td className="nowrap">{r.plant_code}</td>
                   <td className="nowrap">
-                    {r.shortage_date}
-                    <div className="muted small">in {r.days_away} day{r.days_away === 1 ? "" : "s"}</div>
+                    {fmt.date(r.shortage_date)}
+                    <div className="muted small">{r.days_away <= 0 ? "now" : `in ${r.days_away} day${r.days_away === 1 ? "" : "s"}`}</div>
+                    {r.forecast_only && <Badge value="forecast only" tone="gray" />}
                   </td>
                   <td className="num">
                     {r.units_short ? `${r.units_short.toLocaleString()} ${r.uom}` : <span className="muted" title="Short for a while, but caught up within 28 days">recovers</span>}
                   </td>
                   <td className="num" data-value={r.revenue_at_risk ?? ""}>
                     <strong>{money(r.revenue_at_risk)}</strong>
+                  </td>
+                  <td className="num" data-value={r.margin_at_risk ?? ""}>
+                    {money(r.margin_at_risk)}
                   </td>
                   <td>{r.customers.join(", ") || "—"}</td>
                   <td>{r.suppliers.join(", ") || <Badge value="no approved source" tone="red" />}</td>
@@ -302,6 +333,46 @@ export default function LeadershipPage() {
           </ul>
         )}
       </Card>
+
+      {d.data_gaps.length > 0 && (
+        <Card title={`Data gaps to fix (${d.data_gaps.length})`}>
+          <div id="data-gaps" />
+          <p className="muted small">
+            These shortages may not be real: the records they rest on are missing. They are left out of the figures above until the data is
+            fixed.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Part</th>
+                <th>Plant</th>
+                <th>What is missing</th>
+                <th>Would be short from</th>
+                <th className="num">Revenue at risk if real</th>
+                <th>Owner</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.data_gaps.map((r: any) => (
+                <tr key={r.key}>
+                  <td>
+                    <Link to={r.link}>{r.part_number}</Link> <Badge value={r.criticality} />
+                    <div className="muted small">{r.description}</div>
+                  </td>
+                  <td className="nowrap">{r.plant_code}</td>
+                  <td>
+                    <Badge value={r.data_gap} tone="amber" />
+                    <div className="muted small">Count the stock or load an inventory snapshot.</div>
+                  </td>
+                  <td className="nowrap">{fmt.date(r.shortage_date)}</td>
+                  <td className="num">{money(r.revenue_at_risk)}</td>
+                  <td>{r.owner}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
 
       <div className="grid2">
         <Card title="Where the money at risk sits: customers">
@@ -365,7 +436,7 @@ export default function LeadershipPage() {
                       )}
                     </div>
                   </td>
-                  <td className="nowrap">{r.approved_on}</td>
+                  <td className="nowrap">{fmt.date(r.approved_on)}</td>
                   <td className="num" data-value={r.cost ?? ""}>{money(r.cost)}</td>
                   <td className="num" data-value={r.revenue_protected ?? ""}>{money(r.revenue_protected)}</td>
                   <td>

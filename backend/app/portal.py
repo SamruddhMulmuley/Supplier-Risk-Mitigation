@@ -32,6 +32,7 @@ from . import chain as CH, services as S
 from .db import BACKEND_DIR
 from .models import (ApprovedSource, ChaseMessage, DemandLine, POCommitHistory, POLine, PortalAccess, PortalResponse,
                      ReceiptRecord, Supplier, SupplierSite, Survey, Tier2Link, User, utcnow)
+from .text import plural
 
 LINK_DAYS = 90
 MAX_LINK_DAYS = 365
@@ -386,7 +387,7 @@ def run_chasing(db: Session, t: date, user: str = "system", force: bool = False)
         if not items:
             continue
         m = ChaseMessage(supplier_id=sup.id, chase_date=t, to_email=sup.contact_email or "",
-                         subject=f"{sup.name}: {len(items)} item(s) waiting for your answer",
+                         subject=f"{sup.name}: {plural(len(items), 'item')} waiting for your answer",
                          body=_body(sup, items), items=items, created_by=user, created_at=utcnow(),
                          status="queued" if sup.contact_email else "no_contact")
         db.add(m)

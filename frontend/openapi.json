@@ -1210,6 +1210,71 @@
         "title": "CommentIn",
         "type": "object"
       },
+      "ComplianceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "rescreen_due": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rescreen Due"
+          },
+          "screened_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screened On"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "usable": {
+            "title": "Usable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "label",
+          "status",
+          "screened_on",
+          "rescreen_due",
+          "notes",
+          "usable"
+        ],
+        "title": "ComplianceOut",
+        "type": "object"
+      },
       "ConnectionIn": {
         "additionalProperties": false,
         "properties": {
@@ -1832,6 +1897,17 @@
             ],
             "title": "First Affected"
           },
+          "margin_at_risk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin At Risk"
+          },
           "products": {
             "items": {
               "type": "string"
@@ -2321,6 +2397,22 @@
             },
             "title": "Flags",
             "type": "array"
+          },
+          "margin_at_risk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin At Risk"
+          },
+          "margin_unknown": {
+            "default": false,
+            "title": "Margin Unknown",
+            "type": "boolean"
           },
           "products": {
             "items": {
@@ -3593,6 +3685,28 @@
             ],
             "title": "First Affected"
           },
+          "margin_at_risk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin At Risk"
+          },
+          "margin_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Pct"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -3714,6 +3828,17 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "margin_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Pct"
           },
           "name": {
             "title": "Name",
@@ -4327,9 +4452,36 @@
             "title": "Customers",
             "type": "array"
           },
+          "data_gap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Gap"
+          },
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "forecast_only": {
+            "default": false,
+            "title": "Forecast Only",
+            "type": "boolean"
+          },
+          "margin_at_risk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin At Risk"
           },
           "owner": {
             "title": "Owner",
@@ -4594,6 +4746,17 @@
             "title": "Flags",
             "type": "array"
           },
+          "mitigation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mitigation"
+          },
           "part_id": {
             "title": "Part Id",
             "type": "integer"
@@ -4642,6 +4805,11 @@
             },
             "title": "Shared Tier2",
             "type": "array"
+          },
+          "sole_source": {
+            "default": false,
+            "title": "Sole Source",
+            "type": "boolean"
           },
           "sources": {
             "items": {
@@ -4945,6 +5113,11 @@
             "title": "As Of",
             "type": "string"
           },
+          "data_gaps": {
+            "default": 0,
+            "title": "Data Gaps",
+            "type": "integer"
+          },
           "exceptions_high": {
             "title": "Exceptions High",
             "type": "integer"
@@ -4952,6 +5125,11 @@
           "incidents_open": {
             "title": "Incidents Open",
             "type": "integer"
+          },
+          "margin_at_risk": {
+            "default": 0.0,
+            "title": "Margin At Risk",
+            "type": "number"
           },
           "parts_short": {
             "title": "Parts Short",
@@ -5046,6 +5224,9 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "compliance": {
+            "$ref": "#/components/schemas/ComplianceOut"
           },
           "country": {
             "title": "Country",
@@ -5188,7 +5369,8 @@
           "otd_pct",
           "otd_request_pct",
           "dpm",
-          "open_actions"
+          "open_actions",
+          "compliance"
         ],
         "title": "SupplierRow",
         "type": "object"
@@ -15797,7 +15979,7 @@
     },
     "/api/v1/shortages": {
       "get": {
-        "description": "Parts projected to run short in the next 28 days, largest revenue at risk first.",
+        "description": "Parts projected to run short in the next 28 days, largest revenue at risk first; shortages that rest\non missing data (data_gap) come last.",
         "operationId": "v1_shortages_api_v1_shortages_get",
         "parameters": [
           {

@@ -92,6 +92,8 @@ export const GLOSSARY: Record<string, string> = {
   usableDate: "Dock date + the plant's inspection days. A delivery after the plant's daily cutoff counts the next day.",
   confidence: "High: inputs confirmed. Medium: some inputs stale or assumed. Low: a key input (stock, demand, lead time) is unknown.",
   uncovered: "Days between running out of stock and the first usable receipt from the backup.",
+  tts: "Time-to-Survive: how many days the plant keeps building on its stock and other receipts if the primary supplier stops today.",
+  ttr: "Time-to-Recover: how many days until supply is back, here the backup's first usable receipt (activation, tooling, production, shipping and inspection).",
   pool: "Capacity at a supplier site that several plants share. Approved decisions consume it, so it can only be allocated once.",
   otd: "On-time delivery: receipt lines received on or before the ORIGINAL commitment date ÷ receipt lines received in the window.",
   dpm: "Defects per million: defective units found at inspection ÷ units inspected × 1,000,000.",

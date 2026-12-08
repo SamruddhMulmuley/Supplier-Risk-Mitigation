@@ -210,29 +210,45 @@ function App() {
   }
 
   const c = summary?.counts;
-  const nav_: [string, string, number | undefined, string?][] = [
-    ["/home", "My day", undefined],
-    ["/assistant", "Assistant", undefined],
-    ["/approvals", "Approvals", c?.decisions_awaiting_me, "red"],
-    ["/leadership", "Leadership", undefined],
-    ["/exceptions", "Daily Exceptions", c?.high, "red"],
-    ["/incidents", "Incidents", c?.open_incidents, "blue"],
-    ["/decisions", "Decisions", undefined],
-    ["/suppliers", "Suppliers", undefined],
-    ["/supplier-responses", "Supplier Responses", (c?.supplier_responses_new ?? 0) + (c?.surveys_to_review ?? 0), "amber"],
-    ["/parts", "Parts & Sources", undefined],
-    ["/readiness", "Backup Readiness", c?.backup_gaps, "red"],
-    ["/map", "Supply Chain Map", undefined],
-    ["/single-points", "Single Points", undefined],
-    ["/signals", "Outside Signals", c?.alerts_new, "amber"],
-    ["/planning", "Planning Ahead", undefined],
-    ["/assessments", "Assessments", undefined],
-    ["/containments", "Containment", c?.containments_open, "red"],
-    ["/corrective-actions", "Corrective Actions", c?.cars_overdue, "red"],
-    ["/actions", "Supplier Actions", c?.my_overdue_actions, "red"],
-    ["/imports", "Imports", undefined],
-    ["/integrations", "Integrations", undefined],
-    ["/audit", "Audit Log", undefined],
+  type NavItem = [string, string, number | undefined, string?];
+  // grouped the way the work flows: watch, respond, manage suppliers and quality, plan, then data
+  const navGroups: [string | null, NavItem[]][] = [
+    [null, [
+      ["/home", "My day", undefined],
+      ["/assistant", "Assistant", undefined],
+      ["/approvals", "Approvals", c?.decisions_awaiting_me, "red"],
+    ]],
+    ["monitor", [
+      ["/exceptions", "Daily Exceptions", c?.high, "red"],
+      ["/leadership", "Leadership", undefined],
+      ["/signals", "Outside Signals", c?.alerts_new, "amber"],
+      ["/map", "Supply Chain Map", undefined],
+    ]],
+    ["respond", [
+      ["/incidents", "Incidents", c?.open_incidents, "blue"],
+      ["/decisions", "Decisions", undefined],
+      ["/readiness", "Backup Readiness", c?.backup_gaps, "red"],
+    ]],
+    ["suppliers", [
+      ["/suppliers", "Suppliers", undefined],
+      ["/supplier-responses", "Supplier Responses", (c?.supplier_responses_new ?? 0) + (c?.surveys_to_review ?? 0), "amber"],
+      ["/assessments", "Assessments", undefined],
+      ["/actions", "Supplier Actions", c?.my_overdue_actions, "red"],
+    ]],
+    ["quality", [
+      ["/containments", "Containment", c?.containments_open, "red"],
+      ["/corrective-actions", "Corrective Actions", c?.cars_overdue, "red"],
+    ]],
+    ["plan", [
+      ["/parts", "Parts & Sources", undefined],
+      ["/single-points", "Single Points", undefined],
+      ["/planning", "Planning Ahead", undefined],
+    ]],
+    ["admin", [
+      ["/imports", "Imports", undefined],
+      ["/integrations", "Integrations", undefined],
+      ["/audit", "Audit Log", undefined],
+    ]],
   ];
   return (
     <UserCtx.Provider value={{ user, meta, summary, refresh }}>
@@ -247,11 +263,16 @@ function App() {
             <kbd>⌘K</kbd>
           </button>
           <nav>
-            {nav_.map(([to, , count, tone]) => (
-              <NavLink key={to} to={to}>
-                <span>{t(`nav.${to}`)}</span>
-                {!!count && <span className={`nav-badge ${tone === "blue" ? "blue" : ""}`}>{count}</span>}
-              </NavLink>
+            {navGroups.map(([group, items]) => (
+              <div key={group ?? "top"} className="nav-group" role="group" aria-label={group ? t(`navg.${group}`) : undefined}>
+                {group && <div className="nav-group-title">{t(`navg.${group}`)}</div>}
+                {items.map(([to, , count, tone]) => (
+                  <NavLink key={to} to={to}>
+                    <span>{t(`nav.${to}`)}</span>
+                    {!!count && <span className={`nav-badge ${tone === "blue" ? "blue" : ""}`}>{count}</span>}
+                  </NavLink>
+                ))}
+              </div>
             ))}
           </nav>
           <div className="aside-foot">

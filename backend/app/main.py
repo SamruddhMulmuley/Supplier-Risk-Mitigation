@@ -251,7 +251,7 @@ def suppliers(q: Optional[str] = None, db: Session = Depends(get_db), _=Depends(
                     "overridden": bool(latest and latest.suggested_risk and latest.suggested_risk != latest.assessed_risk),
                     **EV.review_status(latest, t),
                     "otd_pct": m.get("otd_pct"), "otd_request_pct": m.get("otd_request_pct"), "dpm": m.get("dpm"),
-                    "open_actions": open_acts.get(s.id, 0)})
+                    "open_actions": open_acts.get(s.id, 0), "compliance": EV.compliance(s, t)})
     return out
 
 
@@ -279,6 +279,7 @@ def supplier_profile(sid: int, window_days: int = 90, db: Session = Depends(get_
     return {
         **row(s, "id", "code", "name", "country", "status", "owner", "otd_early_days", "otd_late_days"),
         "sites": sites,
+        "compliance": EV.compliance(s, t),
         "review": EV.review_status(latest, t),
         "review_policy_days": EV.REVIEW_DAYS,
         "metrics": S.site_metrics(db, [x.id for x in s.sites], window_days, early_days=s.otd_early_days,
@@ -722,7 +723,8 @@ def backup_readiness_all(horizon: int = 28, db: Session = Depends(get_db), _=Dep
                                            "opening_usable")} |
                        ({k: b[k] for k in ("site_code", "status", "first_uncovered_date", "first_uncovered_day",
                                             "earliest_backup_usable_date", "earliest_backup_usable_day",
-                                            "uncovered_days", "gating_constraint", "units_short_before_backup")}
+                                            "uncovered_days", "gating_constraint", "units_short_before_backup",
+                                            "time_to_survive_days", "time_to_recover_days", "compliance_blocked")}
                         if b else {"status": "no backup", "site_code": None}))
     return out
 
@@ -1332,7 +1334,7 @@ def products(db: Session = Depends(get_db), _=Depends(current_user)):
     for p in db.scalars(select(Product).order_by(Product.code)):
         bom = db.execute(select(BomLine, Part).join(Part, Part.id == BomLine.part_id)
                          .where(BomLine.product_id == p.id).order_by(Part.part_number)).all()
-        out.append({**row(p, "id", "code", "name", "customer", "plant_id", "build_per_day", "price_per_unit"),
+        out.append({**row(p, "id", "code", "name", "customer", "plant_id", "build_per_day", "price_per_unit", "margin_pct"),
                     "plant_code": p.plant.code,
                     "revenue_per_day": round(p.build_per_day * p.price_per_unit, 2)
                     if p.build_per_day is not None and p.price_per_unit is not None else None,

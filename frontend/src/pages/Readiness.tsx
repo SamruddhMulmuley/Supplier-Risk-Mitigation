@@ -13,8 +13,8 @@ export default function ReadinessPage() {
         <div>
           <h1>Backup Readiness</h1>
           <p>
-            For every criticality-A part at each plant: if the primary site stopped today, would the earliest usable backup receipt arrive before stock runs
-            out? Open a row for inputs (verified vs assumed) and what would close the gap.
+            For every criticality-A part at each plant: if the primary site stopped today, would the backup recover supply before stock runs out? A gap
+            exists when Time-to-Recover is longer than Time-to-Survive. Open a part for the inputs (verified or assumed) and what would close the gap.
           </p>
         </div>
       </div>
@@ -28,12 +28,22 @@ export default function ReadinessPage() {
               <th>Primary</th>
               <th>Backup</th>
               {th("status", "Status")}
-              {th("first_uncovered_day", "First uncovered")}
-              {th("earliest_backup_usable_day", "Earliest backup usable")}
+              {th(
+                "time_to_survive_days",
+                <>
+                  Time-to-Survive <Help term="tts" />
+                </>,
+              )}
+              {th(
+                "time_to_recover_days",
+                <>
+                  Time-to-Recover <Help term="ttr" />
+                </>,
+              )}
               {th(
                 "uncovered_days",
                 <>
-                  Uncovered days <Help term="uncovered" />
+                  Gap (days) <Help term="uncovered" />
                 </>,
                 "num",
               )}
@@ -54,15 +64,39 @@ export default function ReadinessPage() {
                 <td>
                   <Link to={`/parts/${r.part_id}?plant=${r.plant_id}`}>{r.part_number}</Link>
                 </td>
-                <td>{r.plant_code}</td>
+                <td className="nowrap">{r.plant_code}</td>
                 <td>{r.primary_site}</td>
-                <td>{r.site_code ?? "—"}</td>
+                <td>
+                  {r.site_code ?? "—"} {r.compliance_blocked && <Badge value="blocked supplier" tone="red" />}
+                </td>
                 <td>
                   <Badge value={r.status} />
                 </td>
-                <td>{r.first_uncovered_day ? `day ${r.first_uncovered_day} · ${fmt.date(r.first_uncovered_date)}` : "—"}</td>
-                <td>{r.earliest_backup_usable_day ? `day ${r.earliest_backup_usable_day} · ${fmt.date(r.earliest_backup_usable_date)}` : r.status === "unknown" ? <Badge value="unknown" /> : "—"}</td>
-                <td className="num">{r.uncovered_days ?? "—"}</td>
+                <td>
+                  {r.time_to_survive_days !== null && r.time_to_survive_days !== undefined ? (
+                    <>
+                      <strong>{fmt.plural(r.time_to_survive_days, "day")}</strong>
+                      <div className="muted small">runs out {fmt.date(r.first_uncovered_date)}</div>
+                    </>
+                  ) : r.status === "no backup" ? (
+                    "—"
+                  ) : (
+                    <span className="muted">beyond the horizon</span>
+                  )}
+                </td>
+                <td>
+                  {r.time_to_recover_days !== null && r.time_to_recover_days !== undefined ? (
+                    <>
+                      <strong>{fmt.plural(r.time_to_recover_days, "day")}</strong>
+                      <div className="muted small">backup usable {fmt.date(r.earliest_backup_usable_date)}</div>
+                    </>
+                  ) : r.status === "unknown" ? (
+                    <Badge value="unknown" />
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td className="num">{r.uncovered_days ? <strong className="red-text">{r.uncovered_days}</strong> : r.uncovered_days ?? "—"}</td>
                 <td>{r.gating_constraint ?? "—"}</td>
                 <td className="num">{r.units_short_before_backup ? fmt.n(r.units_short_before_backup) : ""}</td>
               </tr>

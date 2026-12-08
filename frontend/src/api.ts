@@ -69,6 +69,8 @@ export const fmt = {
     const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
     return d.toLocaleDateString(locale(), { weekday: "short", month: "short", day: "numeric" });
   },
+  /** "1 part", "4 parts" */
+  plural: (n: number, word: string, many?: string) => `${n.toLocaleString(locale())} ${n === 1 ? word : many ?? word + "s"}`,
   bytes: (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`),
   dt: (iso: string | null | undefined) => (iso ? new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleString(locale()) : "—"),
 };

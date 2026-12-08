@@ -126,10 +126,10 @@ function AlertsTab({ rows, onChanged }: { rows: Any[]; onChanged: () => void }) 
                       )}
                       {e.parts_short > 0 ? (
                         <strong className="text-red">
-                          {e.parts_short} part(s) run short · {fmt.n(e.finished_units_short)} units · {money(e.revenue_at_risk)}
+                          {fmt.plural(e.parts_short, "part")} run short · {fmt.n(e.finished_units_short)} units · {money(e.revenue_at_risk)}
                         </strong>
                       ) : (
-                        <span className="muted">{e.parts_touched} part(s) touched, covered by stock or other sources</span>
+                        <span className="muted">{fmt.plural(e.parts_touched, "part")} touched, covered by stock or other sources</span>
                       )}
                     </span>
                   )}
@@ -252,7 +252,7 @@ function AlertDrawer({ id, onClose, onChanged }: { id: number; onClose: () => vo
               <div className="btn-row">
                 {a.exposure.sites.length + a.exposure.indirect_sites.length > 0 && (
                   <button className="primary" onClick={() => act("incident", "Incident opened.")}>
-                    Open incident for {a.exposure.sites.length + a.exposure.indirect_sites.length} site(s)
+                    Open incident for {fmt.plural(a.exposure.sites.length + a.exposure.indirect_sites.length, "site")}
                   </button>
                 )}
                 {a.status === "new" && <button onClick={() => act("review", "Marked reviewed.")}>Mark reviewed</button>}

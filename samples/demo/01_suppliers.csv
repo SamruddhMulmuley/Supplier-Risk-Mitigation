@@ -1,9 +1,9 @@
-supplier_code,name,country,owner
-ACME,Acme Seals & Stampings,MX,ana.buyer
-NORTH,Northline Gaskets,US,ana.buyer
-SEALTEC,Sealtec Industrial,MX,raj.planner
-PRECV,Precision Valve Co.,US,ana.buyer
-FLOWC,Flowcore Controls,US,ana.buyer
-FLEX,Flexline Hose,US,raj.planner
-SENSX,Sensorix,MY,quinn.sqe
-OMNI,Omni Sensors,US,quinn.sqe
+supplier_code,name,country,owner,compliance_status,compliance_screened_on,compliance_notes
+ACME,Acme Seals & Stampings,MX,ana.buyer,clear,2026-09-01,
+NORTH,Northline Gaskets,US,ana.buyer,clear,2026-07-18,
+SEALTEC,Sealtec Industrial,MX,raj.planner,clear,2026-10-06,
+PRECV,Precision Valve Co.,US,ana.buyer,clear,2026-05-09,
+FLOWC,Flowcore Controls,US,ana.buyer,clear,2026-11-05,
+FLEX,Flexline Hose,US,raj.planner,clear,2025-10-31,
+SENSX,Sensorix,MY,quinn.sqe,review,2026-11-29,Possible match on a forced-labour entity list for a sub-tier electronics supplier; sub-tier list requested
+OMNI,Omni Sensors,US,quinn.sqe,clear,2026-10-21,

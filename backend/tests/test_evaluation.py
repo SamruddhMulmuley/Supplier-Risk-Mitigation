@@ -207,7 +207,8 @@ def test_summary_and_digest_show_my_actions(client):
     # 4 from supplier evaluation + 2 corrective-action stages (SCAR-0001's root cause is overdue)
     # + 1 financial-health review (Sensorix: going-concern warning)
     # + 1 chase escalation (Sensorix has not confirmed PO-8800/1 after three reminders)
-    assert c["counts"]["my_actions"] == 8 and c["counts"]["my_overdue_actions"] == 2
+    # + 1 compliance question (Sensorix: possible forced-labour list match)
+    assert c["counts"]["my_actions"] == 9 and c["counts"]["my_overdue_actions"] == 2
     d = q.get("/api/digest").json()
     assert d["counts"]["actions_overdue"] == 2 and all(a["owner"] == "quinn.sqe" for a in d["actions"])
     assert "Reassess Sensorix" in q.get("/api/digest/preview").text

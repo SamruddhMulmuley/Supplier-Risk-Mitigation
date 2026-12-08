@@ -72,7 +72,7 @@ def suggest(iid: int, part_id: Optional[int] = None, plant_id: Optional[int] = N
     if part_id is None or plant_id is None:
         if not pairs:
             return {"pairs": [], "options": [], "left_out": [],
-                    "text": "No part buys from the affected site(s): there is nothing to respond to."}
+                    "text": "No part buys from the affected sites: there is nothing to respond to."}
         part_id, plant_id = pairs[0]["part_id"], pairs[0]["plant_id"]
     elif not any(p["part_id"] == part_id and p["plant_id"] == plant_id for p in pairs):
         raise HTTPException(422, "that part and plant are not affected by this incident")

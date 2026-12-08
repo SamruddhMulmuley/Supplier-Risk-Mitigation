@@ -86,7 +86,7 @@ export function ContainmentTable({ items, showPart = true }: { items: Containmen
               </td>
               <td>
                 <CnStatus s={c.status} />
-                {c.totals.to_hold > 0 && <div className="small">{c.totals.to_hold} lot(s) not held</div>}
+                {c.totals.to_hold > 0 && <div className="small">{fmt.plural(c.totals.to_hold, "lot")} not held</div>}
                 {c.status !== "closed" && c.totals.to_hold === 0 && c.totals.to_disposition > 0 && (
                   <div className="muted small">{c.totals.to_disposition} to disposition</div>
                 )}
@@ -351,7 +351,7 @@ export function ContainmentDetail() {
   const hold = () =>
     api
       .post<Any>(`/api/containments/${c.id}/hold`, {})
-      .then((r) => done(r, `${r.held_now.length} lot(s) held.`))
+      .then((r) => done(r, `${fmt.plural(r.held_now.length, "lot")} held.`))
       .catch((e) => setErr(e.message));
   return (
     <>
@@ -398,9 +398,9 @@ export function ContainmentDetail() {
       <div className="stats">
         <Stat label="Suspect lots" value={t.lots} sub={`${fmt.n(t.received)} received`} />
         <Stat label="On hand" value={fmt.n(t.on_hand)} sub={t.estimated ? "partly estimated (FIFO)" : "from lot records"} tone={t.to_hold ? "red" : ""} />
-        <Stat label="Held" value={fmt.n(t.held)} sub={t.to_hold ? `${t.to_hold} lot(s) not held yet` : "nothing left to hold"} tone={t.to_hold ? "red" : "green"} />
+        <Stat label="Held" value={fmt.n(t.held)} sub={t.to_hold ? `${fmt.plural(t.to_hold, "lot")} not held yet` : "nothing left to hold"} tone={t.to_hold ? "red" : "green"} />
         <Stat label="Already used" value={fmt.n(t.consumed)} sub="built into products" tone={t.consumed ? "amber" : ""} />
-        <Stat label="Rejected / good" value={`${fmt.n(t.rejected)} / ${fmt.n(t.good)}`} sub={`${t.to_disposition} lot(s) to disposition`} />
+        <Stat label="Rejected / good" value={`${fmt.n(t.rejected)} / ${fmt.n(t.good)}`} sub={`${fmt.plural(t.to_disposition, "lot")} to disposition`} />
       </div>
       {c.status === "closed" && (
         <Card title="Closed">
@@ -707,7 +707,7 @@ export function CarTable({ items, showSupplier = true }: { items: CarOut[]; show
                 <div className="muted small">
                   {c.part_number}
                   {c.containment_number && <> · from {c.containment_number}</>}
-                  {c.rejections > 0 && <> · {c.rejections} response(s) rejected</>}
+                  {c.rejections > 0 && <> · {fmt.plural(c.rejections, "response")} rejected</>}
                 </div>
               </td>
               {showSupplier && (
@@ -1042,7 +1042,7 @@ export function CarDetail() {
               <Stat
                 label="DPM since the fix"
                 value={fmt.n(ev.after.dpm)}
-                sub={`${fmt.n(ev.after.defective)} / ${fmt.n(ev.after.inspected)} inspected, ${ev.after.inspected_receipts} receipt(s)`}
+                sub={`${fmt.n(ev.after.defective)} / ${fmt.n(ev.after.inspected)} inspected, ${fmt.plural(ev.after.inspected_receipts, "receipt")}`}
                 tone={ev.verdict === "effective" ? "green" : ev.verdict === "not_effective" ? "red" : "amber"}
               />
             </div>

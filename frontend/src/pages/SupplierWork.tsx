@@ -179,7 +179,7 @@ function ChasingTab() {
     setBusy(true);
     try {
       const r = await api.post<Any>(`/api/chasing/${what}`);
-      toast("ok", what === "run" ? (r.created ? `${r.created} reminder(s) prepared` : "Nothing new is due today") : `${r.written} reminder(s) written to the outbox`);
+      toast("ok", what === "run" ? (r.created ? `${fmt.plural(r.created, "reminder")} prepared` : "Nothing new is due today") : `${fmt.plural(r.written, "reminder")} written to the outbox`);
       reload();
       refresh();
     } catch (e: Any) {
@@ -195,7 +195,7 @@ function ChasingTab() {
   return (
     <>
       <div className="stats">
-        <Stat label="Items waiting on suppliers" value={waiting} sub={`${data.suppliers.length} supplier(s)`} />
+        <Stat label="Items waiting on suppliers" value={waiting} sub={`${fmt.plural(data.suppliers.length, "supplier")}`} />
         <Stat label="Escalated to the buyer" value={escalated} sub={`after ${r.escalate_after} reminders`} tone={escalated ? "red" : ""} />
         <Stat label="Reminders ready to write" value={data.queued} sub="to the mail outbox" tone={data.queued ? "amber" : ""} />
       </div>
@@ -698,7 +698,7 @@ export function SupplierPortalCard({ supplierId, supplierName }: { supplierId: n
               {data.waiting.map((i: Any) => (
                 <li key={i.key}>
                   <Badge value={NEED_LABEL[i.kind][0]} tone={NEED_LABEL[i.kind][1]} /> <strong>{i.ref}</strong>{" "}
-                  <span className="muted small">{i.count ? `${i.count} reminder(s)` : "not chased yet"}</span>
+                  <span className="muted small">{i.count ? `${fmt.plural(i.count, "reminder")}` : "not chased yet"}</span>
                 </li>
               ))}
             </ul>

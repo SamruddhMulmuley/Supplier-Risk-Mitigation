@@ -52,6 +52,11 @@ class Supplier(Base):
     contact_name: Mapped[str] = mapped_column(String(120), default="", server_default="")
     contact_email: Mapped[str] = mapped_column(String(200), default="", server_default="")
     auto_chase: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    # Batch 15: trade-compliance screening (denied-party lists, forced-labour laws, conflict minerals).
+    # None = never screened. clear | review (a possible match or open question) | blocked (do not buy).
+    compliance_status: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    compliance_screened_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    compliance_notes: Mapped[str] = mapped_column(String(500), default="", server_default="")
     sites: Mapped[list["SupplierSite"]] = relationship(back_populates="supplier")
 
 
@@ -96,6 +101,9 @@ class Part(Base):
     # Cost of being short, per unit of backlog per day (line stoppage, premium freight, penalties).
     # None = unknown: scenario costs then compare by backlog only.
     shortage_cost_per_unit_day: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Batch 15: sole source = no other supplier in the market can make it (a design or market limit);
+    # single source = only one approved today, by choice. They need different mitigation.
+    sole_source: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
 class CapacityPool(Base):
@@ -155,6 +163,8 @@ class Product(Base):
     plant_id: Mapped[int] = mapped_column(ForeignKey("plants.id"))
     build_per_day: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # None = unknown
     price_per_unit: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # None = unknown
+    # Batch 15: gross margin as a % of price, for margin at risk. None = unknown.
+    margin_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     plant: Mapped[Plant] = relationship()
 
 
@@ -225,6 +235,9 @@ class DemandLine(Base):
     plant_id: Mapped[int] = mapped_column(ForeignKey("plants.id"))
     demand_date: Mapped[date] = mapped_column(Date)
     qty: Mapped[float] = mapped_column(Float)
+    # Batch 15: the part of qty backed by firm customer orders; the rest is forecast.
+    # None = not split, treated as all firm (the cautious reading).
+    firm_qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     previous_qty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     changed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     import_batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("import_batches.id"), nullable=True)

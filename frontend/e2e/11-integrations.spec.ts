@@ -13,7 +13,7 @@ test("an Excel file is imported like a CSV", async ({ page }) => {
   await expect(page.getByText("suppliers.xlsx")).toBeVisible();
   await page.getByRole("button", { name: "Preview" }).click();
   await expect(page.getByText("Excel sheet “suppliers”")).toBeVisible();
-  await page.getByRole("button", { name: "Commit 1 valid row(s)" }).click();
+  await page.getByRole("button", { name: "Commit 1 valid row" }).click();
   await expect(page.getByText(/Imported: 1 created/)).toBeVisible();
   expect(errors).toEqual([]);
 });

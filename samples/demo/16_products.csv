@@ -1,5 +1,5 @@
-product_code,name,customer,plant_code,build_per_day,price_per_unit
-ENG-V6,V6 engine assembly,Northway Motors,PLT-A,50,3200
-PMP-20,Water pump module,Agri-Tek Equipment,PLT-A,50,450
-ENG-I4,I4 engine assembly,Northway Motors,PLT-B,30,2600
-CLR-KIT,Marine cooling kit,Coastal Marine,PLT-B,20,180
+product_code,name,customer,plant_code,build_per_day,price_per_unit,margin_pct
+ENG-V6,V6 engine assembly,Northway Motors,PLT-A,50,3200,18
+PMP-20,Water pump module,Agri-Tek Equipment,PLT-A,50,450,31
+ENG-I4,I4 engine assembly,Northway Motors,PLT-B,30,2600,16
+CLR-KIT,Marine cooling kit,Coastal Marine,PLT-B,20,180,38

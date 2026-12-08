@@ -521,7 +521,15 @@ export function Tier2Card({ rows }: { rows: any[] }) {
 
 /* ================================================================ single points of failure */
 
-const FLAG_TONE: Record<string, string> = { no_ready_source: "red", single_source: "red", shared_tier2: "red", single_supplier: "amber", single_country: "amber" };
+const FLAG_TONE: Record<string, string> = {
+  no_ready_source: "red",
+  sole_source: "red",
+  single_source: "red",
+  shared_tier2: "red",
+  single_supplier: "amber",
+  single_country: "amber",
+  compliance_blocked: "red",
+};
 
 export function SinglePointsPage() {
   const { data, error } = useLoad<SinglePoints>("/api/chain/single-points");
@@ -537,7 +545,11 @@ export function SinglePointsPage() {
       <div className="page-head">
         <div>
           <h1>Single points of failure</h1>
-          <p>Parts whose supply hangs on one source, one supplier, one country, or one tier-2 company that every source shares. Worst first: criticality, then how much revenue the part carries.</p>
+          <p>
+            Parts whose supply hangs on one source, one supplier, one country, or one tier-2 company that every source shares. A <strong>sole source</strong>{" "}
+            means no other supplier can make the part; a <strong>single source</strong> means only one is approved today, by choice. They need different
+            fixes. Worst first: criticality, then how much revenue the part carries.
+          </p>
         </div>
       </div>
       <div className="stats">
@@ -552,6 +564,7 @@ export function SinglePointsPage() {
           onChange={setFlag}
           options={[
             { value: "", label: "All flagged", count: data.at_risk },
+            { value: "sole_source", label: "Sole source", count: c.sole_source ?? 0, tone: "red" },
             { value: "single_source", label: "Single source", count: c.single_source ?? 0 },
             { value: "shared_tier2", label: "Shared tier-2", count: c.shared_tier2 ?? 0, tone: "red" },
             { value: "single_supplier", label: "One supplier", count: c.single_supplier ?? 0 },
@@ -581,7 +594,10 @@ export function SinglePointsPage() {
                 {sorted.map((r) => (
                   <tr key={`${r.part_id}-${r.plant_id}`}>
                     <td>
-                      <Link to={`/parts/${r.part_id}?plant=${r.plant_id}`}>{r.part_number}</Link> @ {r.plant_code} <Badge value={r.criticality} />
+                      <span className="nowrap">
+                        <Link to={`/parts/${r.part_id}?plant=${r.plant_id}`}>{r.part_number}</Link> @ {r.plant_code}
+                      </span>{" "}
+                      <Badge value={r.criticality} />
                       <div className="muted small">{r.description}</div>
                     </td>
                     <td>
@@ -593,6 +609,7 @@ export function SinglePointsPage() {
                           <Badge value={f.label} tone={FLAG_TONE[f.key]} /> {f.detail}
                         </div>
                       ))}
+                      {r.mitigation && <div className="muted">→ {r.mitigation}</div>}
                     </td>
                     <td className="small">
                       {r.sources.map((s) => (

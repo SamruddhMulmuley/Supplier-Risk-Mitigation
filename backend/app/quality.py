@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from . import chain as CH, services as S
 from .models import (Containment, ContainmentLot, CorrectiveAction, CorrectiveActionEvent, InventoryLot, Part, Plant,
                      ReceiptRecord, SupplierSite, User, utcnow)
+from .text import plural
 
 SEVERITIES = ("minor", "major", "critical")
 DISPOSITIONS = ("use_as_is", "sort", "scrap", "return")
@@ -442,7 +443,7 @@ def effectiveness(db: Session, car: CorrectiveAction) -> dict:
         verdict, why = "not_implemented", "No implementation date yet."
     elif after["inspected_receipts"] < VERIFY_MIN_RECEIPTS:
         verdict = "not_enough_data"
-        why = (f"{after['inspected_receipts']} inspected receipt(s) since {car.implemented_on.isoformat()}; "
+        why = (f"{plural(after['inspected_receipts'], 'inspected receipt')} since {car.implemented_on.isoformat()}; "
                f"at least {VERIFY_MIN_RECEIPTS} are needed.")
     elif after["defective"] == 0:
         verdict, why = "effective", f"No defects in {after['inspected']:g} units inspected since the fix."

@@ -7,8 +7,8 @@ test("ask which plants run short next week, see why, and open a part", async ({ 
   await page.goto("/assistant");
   await page.getByRole("button", { name: "Which plants run short next week and why?" }).click();
   const a = page.getByRole("article", { name: "Answer: Which plants run short next week and why?" });
-  await expect(a).toContainText("Next week (Mon 07 Dec - Sun 13 Dec)");
-  await expect(a).toContainText(/part\/plant combination\(s\) run short next week/);
+  await expect(a).toContainText("Next week (Mon, Dec 7 to Sun, Dec 13)");
+  await expect(a).toContainText(/part\/plant combinations run short next week/);
   await expect(a.getByRole("row", { name: /HSE-500.*PO-7710\/1 commitment moved/ })).toBeVisible();
   await a.getByRole("row", { name: /HSE-500/ }).click();
   await expect(page).toHaveURL(/\/parts\/\d+\?plant=\d+/);
@@ -40,7 +40,7 @@ test("an outage gets a summary for leadership and a suggested response that can 
   await signIn(page, "ana.buyer");
   await page.goto(`/incidents/${inc.id}`);
   const brief = page.getByLabel("Incident summary");
-  await expect(brief).toContainText(/E2E press fire at Acme: \d part\(s\) run short from/);
+  await expect(brief).toContainText(/E2E press fire at Acme: \d parts run short from/);
   await expect(brief).toContainText("BRK-200 @ PLT-A has no other approved source");
   await page.getByRole("button", { name: "Copy text" }).click();
   await expect(page.getByText("Summary copied")).toBeVisible();

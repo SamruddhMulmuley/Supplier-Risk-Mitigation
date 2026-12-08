@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from . import chain as CH, engine as E, evaluation as EV, services as S, signals as SG
 from .models import (ApprovedSource, Decision, Incident, Part, Plant, ReceiptRecord, Scenario, StressTest, Supplier,
                      SupplierSite, Tier2Link)
+from .text import plural
 
 KINDS = ("suppliers", "tier2", "countries")
 DEFAULT_TOP_N = 10
@@ -84,13 +85,13 @@ def stress_targets(db: Session, kind: str, t: date) -> list[dict]:
         for x in links:
             by[x.tier2_code].append(x)
         rows = [{"key": c, "label": xs[0].tier2_name, "detail": f"{xs[0].city or ''} {xs[0].country or ''}".strip()
-                 + f" · feeds {len({x.site_id for x in xs})} site(s)", "revenue_per_day": None} for c, xs in by.items()]
+                 + f" · feeds {plural(len({x.site_id for x in xs}), 'site')}", "revenue_per_day": None} for c, xs in by.items()]
         return sorted(rows, key=lambda r: r["label"])
     if kind == "countries":
         sites = db.scalars(select(SupplierSite)).all()
         links = db.scalars(select(Tier2Link)).all()
         cs = sorted({(s.country or "").upper() for s in sites if s.country} | {(x.country or "").upper() for x in links if x.country})
-        return [{"key": c, "label": c, "detail": f"{sum(1 for s in sites if (s.country or '').upper() == c)} supplier site(s)",
+        return [{"key": c, "label": c, "detail": f"{plural(sum(1 for s in sites if (s.country or '').upper() == c), 'supplier site')}",
                  "revenue_per_day": None} for c in cs]
     raise HTTPException(422, f"kind must be one of {', '.join(KINDS)}")
 
@@ -521,7 +522,7 @@ def replay(db: Session, i: Incident) -> dict:
     lessons = []
     for s in sites:
         if s["late_days"]:
-            lessons.append(f"{s['site_code']} restarted {abs(s['late_days'])} day(s) {'late' if s['late_days'] > 0 else 'early'} "
+            lessons.append(f"{s['site_code']} restarted {plural(abs(s['late_days']), 'day')} {'late' if s['late_days'] > 0 else 'early'} "
                            f"({s['expected_restart']} planned, {s['actual_restart']} actual).")
         elif not s["actual_restart"]:
             hint = f" The first receipt after the outage arrived {s['first_receipt_after_start']}." if s["first_receipt_after_start"] else ""

@@ -58,14 +58,25 @@ def build_csvs(t: date) -> list[tuple[str, str, str]]:
         files.append((entity, fname, _csv(rows, list(importer.TEMPLATES[entity].keys()))))
 
     add("suppliers", "suppliers.csv", [
-        {"supplier_code": "ACME", "name": "Acme Seals & Stampings", "country": "MX", "owner": "ana.buyer"},
-        {"supplier_code": "NORTH", "name": "Northline Gaskets", "country": "US", "owner": "ana.buyer"},
-        {"supplier_code": "SEALTEC", "name": "Sealtec Industrial", "country": "MX", "owner": "raj.planner"},
-        {"supplier_code": "PRECV", "name": "Precision Valve Co.", "country": "US", "owner": "ana.buyer"},
-        {"supplier_code": "FLOWC", "name": "Flowcore Controls", "country": "US", "owner": "ana.buyer"},
-        {"supplier_code": "FLEX", "name": "Flexline Hose", "country": "US", "owner": "raj.planner"},
-        {"supplier_code": "SENSX", "name": "Sensorix", "country": "MY", "owner": "quinn.sqe"},
-        {"supplier_code": "OMNI", "name": "Omni Sensors", "country": "US", "owner": "quinn.sqe"},
+        # compliance screening (Batch 15): Flexline's is over a year old; Sensorix has an open question
+        {"supplier_code": "ACME", "name": "Acme Seals & Stampings", "country": "MX", "owner": "ana.buyer",
+         "compliance_status": "clear", "compliance_screened_on": D(-95)},
+        {"supplier_code": "NORTH", "name": "Northline Gaskets", "country": "US", "owner": "ana.buyer",
+         "compliance_status": "clear", "compliance_screened_on": D(-140)},
+        {"supplier_code": "SEALTEC", "name": "Sealtec Industrial", "country": "MX", "owner": "raj.planner",
+         "compliance_status": "clear", "compliance_screened_on": D(-60)},
+        {"supplier_code": "PRECV", "name": "Precision Valve Co.", "country": "US", "owner": "ana.buyer",
+         "compliance_status": "clear", "compliance_screened_on": D(-210)},
+        {"supplier_code": "FLOWC", "name": "Flowcore Controls", "country": "US", "owner": "ana.buyer",
+         "compliance_status": "clear", "compliance_screened_on": D(-30)},
+        {"supplier_code": "FLEX", "name": "Flexline Hose", "country": "US", "owner": "raj.planner",
+         "compliance_status": "clear", "compliance_screened_on": D(-400)},
+        {"supplier_code": "SENSX", "name": "Sensorix", "country": "MY", "owner": "quinn.sqe",
+         "compliance_status": "review", "compliance_screened_on": D(-6),
+         "compliance_notes": "Possible match on a forced-labour entity list for a sub-tier electronics supplier; "
+                             "sub-tier list requested"},
+        {"supplier_code": "OMNI", "name": "Omni Sensors", "country": "US", "owner": "quinn.sqe",
+         "compliance_status": "clear", "compliance_screened_on": D(-45)},
     ])
     add("sites", "sites.csv", [
         {"site_code": "ACME-MTY", "supplier_code": "ACME", "name": "Acme Monterrey Plant 2", "city": "Monterrey", "country": "MX", "lat": 25.6866, "lon": -100.3161},
@@ -89,7 +100,7 @@ def build_csvs(t: date) -> list[tuple[str, str, str]]:
         {"part_number": "BRK-200", "description": "Pump mounting bracket", "uom": "EA", "criticality": "B", "current_revision": "B", "unit_cost": 7.80},
         {"part_number": "SEN-300", "description": "Oil pressure sensor", "uom": "EA", "criticality": "A", "current_revision": "D", "unit_cost": 18.50, "shortage_cost_per_unit_day": 25},
         {"part_number": "VLV-400", "description": "Coolant control valve", "uom": "EA", "criticality": "A", "current_revision": "A", "unit_cost": 22.00, "shortage_cost_per_unit_day": 40},
-        {"part_number": "HSE-500", "description": "Coolant hose assembly", "uom": "EA", "criticality": "B", "current_revision": "E", "unit_cost": 5.25},
+        {"part_number": "HSE-500", "description": "Coolant hose assembly", "uom": "EA", "criticality": "B", "current_revision": "E", "unit_cost": 5.25, "sole_source": "yes"},
         {"part_number": "CLP-600", "description": "Hose clamp 32mm", "uom": "EA", "criticality": "C", "current_revision": "A", "unit_cost": 0.40},
     ])
     add("capacity_pools", "capacity_pools.csv", [
@@ -140,7 +151,9 @@ def build_csvs(t: date) -> list[tuple[str, str, str]]:
     for i in range(42):
         d = t + timedelta(days=i)
         demand.append({"part_number": "GSK-100", "plant_code": "PLT-A", "demand_date": d.isoformat(), "qty": 100})
-        demand.append({"part_number": "GSK-100", "plant_code": "PLT-B", "demand_date": d.isoformat(), "qty": 60})
+        # PLT-B gaskets: firm customer orders for two weeks, then mostly forecast (Batch 15)
+        demand.append({"part_number": "GSK-100", "plant_code": "PLT-B", "demand_date": d.isoformat(), "qty": 60,
+                       "firm_qty": 60 if i < 14 else 20})
         demand.append({"part_number": "VLV-400", "plant_code": "PLT-A", "demand_date": d.isoformat(), "qty": 100})
         demand.append({"part_number": "SEN-300", "plant_code": "PLT-B", "demand_date": d.isoformat(), "qty": 30})
         if d.weekday() < 5:
@@ -248,20 +261,20 @@ def build_csvs(t: date) -> list[tuple[str, str, str]]:
     demand_v2 = [dict(r) for r in demand]
     for r in demand_v2:
         if r["part_number"] == "GSK-100" and r["plant_code"] == "PLT-B" and r["demand_date"] in (D(3), D(4), D(5)):
-            r["qty"] = 160
+            r["qty"] = r["firm_qty"] = 160  # a customer order pulled in: firm
     add("demand", "demand_v2.csv", demand_v2)
 
     # ---- the wider chain (Batch 6): finished products, one-level BOM, tier-2 suppliers.
     # Build rates x quantity per match the part demand above, so shortages split realistically.
     add("products", "products.csv", [
         {"product_code": "ENG-V6", "name": "V6 engine assembly", "customer": "Northway Motors", "plant_code": "PLT-A",
-         "build_per_day": 50, "price_per_unit": 3200},
+         "build_per_day": 50, "price_per_unit": 3200, "margin_pct": 18},
         {"product_code": "PMP-20", "name": "Water pump module", "customer": "Agri-Tek Equipment", "plant_code": "PLT-A",
-         "build_per_day": 50, "price_per_unit": 450},
+         "build_per_day": 50, "price_per_unit": 450, "margin_pct": 31},
         {"product_code": "ENG-I4", "name": "I4 engine assembly", "customer": "Northway Motors", "plant_code": "PLT-B",
-         "build_per_day": 30, "price_per_unit": 2600},
+         "build_per_day": 30, "price_per_unit": 2600, "margin_pct": 16},
         {"product_code": "CLR-KIT", "name": "Marine cooling kit", "customer": "Coastal Marine", "plant_code": "PLT-B",
-         "build_per_day": 20, "price_per_unit": 180},
+         "build_per_day": 20, "price_per_unit": 180, "margin_pct": 38},
     ])
     add("bom", "bom.csv", [
         {"product_code": "ENG-V6", "part_number": "GSK-100", "qty_per": 2},
@@ -614,7 +627,7 @@ def _seed_supplier_contacts(db: Session, t: date, sup: dict):
                 "buyer": po.buyer, "count": n, "last_chased": (t - timedelta(days=days + 3)).isoformat() if n else None}
         d = t - timedelta(days=days)
         db.add(ChaseMessage(supplier_id=sx.id, chase_date=d, to_email=sx.contact_email,
-                            subject=f"{sx.name}: 1 item(s) waiting for your answer", body=PT._body(sx, [item]),
+                            subject=f"{sx.name}: 1 item waiting for your answer", body=PT._body(sx, [item]),
                             items=[item], status="written", written_path=f"outbox/chase/{d.isoformat()}/SENSX.eml",
                             written_at=datetime.combine(d, time(6, 5)), created_at=datetime.combine(d, time(6, 0))))
     db.add(Survey(supplier_id=sx.id, title=PT.SURVEY_TITLE, status="sent", sent_by="quinn.sqe",

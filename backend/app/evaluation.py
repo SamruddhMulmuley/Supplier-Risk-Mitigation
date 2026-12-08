@@ -36,6 +36,24 @@ REVIEW_DAYS = {"critical": 90, "high": 180, "medium": 365, "low": 730}
 REVIEW_WARN_DAYS = 30   # open a reassessment action this many days before it is due
 CERT_WARN_DAYS = 60     # open a renewal action this many days before a certificate expires
 CERT_LEAD_DAYS = 14     # ...due this many days before expiry, so there is time to chase
+RESCREEN_DAYS = 365     # trade-compliance screening is repeated at least yearly (Batch 15)
+
+COMPLIANCE_LABEL = {"clear": "Screened: clear", "review": "Screening: open question", "blocked": "Blocked: do not buy",
+                    "not_screened": "Not screened", "overdue": "Screening out of date"}
+
+
+def compliance(s: Supplier, t: date) -> dict:
+    """Trade-compliance screening state of a supplier: denied-party lists, forced-labour laws and
+    conflict minerals, as recorded by whoever screens (the app does not call a screening service)."""
+    st = s.compliance_status
+    due = s.compliance_screened_on + timedelta(days=RESCREEN_DAYS) if s.compliance_screened_on else None
+    state = "not_screened" if st is None else st
+    if st == "clear" and due is not None and due < t:
+        state = "overdue"
+    return {"state": state, "label": COMPLIANCE_LABEL[state], "status": st,
+            "screened_on": s.compliance_screened_on.isoformat() if s.compliance_screened_on else None,
+            "rescreen_due": due.isoformat() if due else None, "notes": s.compliance_notes or "",
+            "usable": st != "blocked"}
 
 
 # --------------------------------------------------------------------------- suggested risk
@@ -187,6 +205,22 @@ def sync_actions(db: Session, t: date) -> dict:
     from .signals import wanted_actions
     wanted.update(wanted_actions(db, t))
 
+    # 6b. trade-compliance screening (Batch 15): a blocked supplier, an open question, an out-of-date screening
+    for sid, s in sups.items():
+        c = compliance(s, t)
+        if c["state"] in ("blocked", "review"):
+            wanted[f"compliance:{sid}:{c['state']}:{c['screened_on']}"] = dict(
+                source="compliance", supplier_id=sid, site_id=None,
+                title=(f"Compliance: {s.name} is blocked ({c['notes'] or 'screening match'}): move open orders and "
+                       "remove it as a backup" if c["state"] == "blocked"
+                       else f"Compliance: resolve the screening question on {s.name} ({c['notes'] or 'possible match'})"),
+                owner=s.owner or "unassigned", due_date=t + timedelta(days=3 if c["state"] == "blocked" else 10))
+        elif c["state"] == "overdue":
+            wanted[f"compliance:{sid}:overdue:{c['screened_on']}"] = dict(
+                source="compliance", supplier_id=sid, site_id=None,
+                title=f"Compliance: re-screen {s.name} (last screened {c['screened_on']}, yearly)",
+                owner=s.owner or "unassigned", due_date=t + timedelta(days=14))
+
     # 6. suppliers that do not answer: an item chased ESCALATE_AFTER times goes to the buyer.
     from .portal import wanted_actions as chase_actions
     wanted.update(chase_actions(db, t))
@@ -230,6 +264,9 @@ def sync_actions(db: Session, t: date) -> dict:
                     else f"Superseded by the reading of {f['latest']['as_of']}.")
         elif kind == "sanction":
             note = "No sanctions in the latest country reading."
+        elif kind == "compliance":
+            c = compliance(sups[a.supplier_id], t) if a.supplier_id in sups else None
+            note = f"Screening updated: {c['label'].lower()}." if c else "Supplier removed."
         elif kind == "chase":
             note = "The supplier answered, or the item no longer needs an answer."
         elif kind == "review":

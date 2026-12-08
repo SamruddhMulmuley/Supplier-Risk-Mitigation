@@ -40,6 +40,7 @@ from sqlalchemy.pool import NullPool
 from . import config, importer, services as S
 from .db import BACKEND_DIR
 from .models import ApiKey, ConnectionRun, DataConnection, ImportBatch, utcnow
+from .text import plural
 
 log = logging.getLogger("integrations")
 
@@ -234,7 +235,7 @@ def test_connection(db: Session, c: DataConnection) -> dict:
     return {"ok": not res["header_errors"], "source": source, "rows": importer.count_rows(content),
             "header_errors": res["header_errors"], "unknown_columns": res["unknown_columns"], "counts": res["counts"],
             "sample": head,
-            "message": "; ".join(res["header_errors"]) or f"Read {importer.count_rows(content):,} row(s) from {source}."}
+            "message": "; ".join(res["header_errors"]) or f"Read {plural(importer.count_rows(content), 'row')} from {source}."}
 
 
 # =========================================================================== running
@@ -287,7 +288,7 @@ def run_connection(db: Session, c: DataConnection, trigger: str = "manual", user
         return finish("failed", "; ".join(pv["header_errors"]))
     errors = pv["counts"].get("error", 0)
     if errors and c.on_errors == "stop":
-        return finish("stopped", f"{errors} row(s) have errors, so nothing was imported (this connection stops on "
+        return finish("stopped", f"{plural(errors, 'row')} {'has' if errors == 1 else 'have'} errors, so nothing was imported (this connection stops on "
                                  f"errors). Fix the source, or open batch #{batch.id} on Imports to import the valid rows.")
     summary = importer.commit(db, batch, f"connection:{c.id}")
     S.audit(db, user, "import_commit", "import_batch", batch.id,
@@ -296,7 +297,7 @@ def run_connection(db: Session, c: DataConnection, trigger: str = "manual", user
     a = summary["applied"]
     msg = f"{a['create']} new, {a['update']} changed, {a['unchanged']} unchanged"
     if errors:
-        msg += f"; {errors} row(s) with errors skipped (see batch #{batch.id})"
+        msg += f"; {plural(errors, 'row')} with errors skipped (see batch #{batch.id})"
     return finish("partial" if errors else "ok", msg + ".")
 
 

@@ -3,7 +3,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, fmt } from "../api";
-import { AiTag } from "../assist";
 import { Badge, Card, ErrorBox, useLoad } from "../components";
 import { t } from "../i18n";
 import { Chips, Skeleton } from "../ui";
@@ -53,7 +52,18 @@ function AnswerCard({ a, onAsk }: { a: Answer; onAsk: (q: string) => void }) {
               {a.rows.map((r: any, i: number) => (
                 <tr key={i} className={r.link ? "clickable" : ""} onClick={() => r.link && nav(r.link)}>
                   {a.columns.map((c: any) => (
-                    <td key={c.key} className={c.type === "number" || c.type === "pct" ? "num" : c.key.endsWith("text") ? "small" : ""}>
+                    <td
+                      key={c.key}
+                      className={
+                        c.type === "number" || c.type === "pct"
+                          ? "num"
+                          : c.key.endsWith("text")
+                            ? "small"
+                            : c.key.endsWith("_code") || c.key === "part_number" || c.key === "ref" || c.type === "date"
+                              ? "nowrap"
+                              : ""
+                      }
+                    >
                       {cell(r[c.key], c.type)}
                     </td>
                   ))}
@@ -252,9 +262,7 @@ export default function AssistantPage() {
     <>
       <div className="page-head">
         <div>
-          <h1>
-            {t("ai.title")} <AiTag />
-          </h1>
+          <h1>{t("ai.title")}</h1>
           <p>{t("ai.lead")}</p>
         </div>
       </div>
