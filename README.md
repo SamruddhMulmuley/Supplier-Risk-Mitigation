@@ -765,3 +765,7 @@ Batch 15 deals with what someone who has worked in supply chain would pick out.
 - **Chain gaps.** No multi-level BOM, no tier 3, no customer allocation priorities, and region events can't be saved as incidents yet.
 - **Typing coverage.** Generated types cover the list endpoints, users, imports and their request bodies. Detail payloads (supplier profile, part projection, incident scenarios, exceptions, summary) are still typed `any` in the UI. Extending `schemas.py` to them is the next step.
 - **Browser tests.** They cover the main paths, not every screen state. Incidents, scenarios and decisions are exercised in the browser only through navigation. They are not wired into CI, because there is no CI here yet.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). All company, supplier, customer and part names in the demo data are made up; any resemblance to real businesses is unintended.

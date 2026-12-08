@@ -1,4 +1,4 @@
 part_number,plant_code,lot_number,qty,status,hold_reason,expected_release_date,as_of
-GSK-100,PLT-A,L-2611-07,150,quarantine,Dimensional re-check,2026-12-09,2026-12-05
-VLV-400,PLT-A,V-1188,120,hold,Certificate of conformance missing,2026-12-08,2026-12-05
-SEN-300,PLT-B,S-0442,40,quarantine,Supplier 8D open,,2026-12-05
+GSK-100,PLT-A,L-2611-07,150,quarantine,Dimensional re-check,2026-12-12,2026-12-08
+VLV-400,PLT-A,V-1188,120,hold,Certificate of conformance missing,2026-12-11,2026-12-08
+SEN-300,PLT-B,S-0442,40,quarantine,Supplier 8D open,,2026-12-08

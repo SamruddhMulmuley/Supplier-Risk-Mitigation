@@ -1,6 +1,6 @@
 ref,kind,title,source,url,lat,lon,radius_km,country,severity,starts_on,expected_days
-WX-HOU-01,weather,Hurricane watch: storm forecast to reach the Houston area,Weather feed (synthetic),,29.76,-95.37,150,,high,2026-12-07,6
-FL-PEN-02,flood,Monsoon flooding in the Penang industrial zone,News feed (synthetic),,5.36,100.31,40,,medium,2026-12-05,5
-ST-QRO-03,strike,Truckers' strike blocks highway 57 near Querétaro,News feed (synthetic),,20.6,-100.4,60,,medium,2026-12-06,4
-WX-TW-04,weather,Typhoon warning across Taiwan,Weather feed (synthetic),,,,,TW,high,2026-12-08,3
-FR-RTM-05,fire,Warehouse fire at the Port of Rotterdam,News feed (synthetic),,51.95,4.14,50,,low,2026-12-04,2
+WX-HOU-01,weather,Hurricane watch: storm forecast to reach the Houston area,Weather feed (synthetic),,29.76,-95.37,150,,high,2026-12-10,6
+FL-PEN-02,flood,Monsoon flooding in the Penang industrial zone,News feed (synthetic),,5.36,100.31,40,,medium,2026-12-08,5
+ST-QRO-03,strike,Truckers' strike blocks highway 57 near Querétaro,News feed (synthetic),,20.6,-100.4,60,,medium,2026-12-09,4
+WX-TW-04,weather,Typhoon warning across Taiwan,Weather feed (synthetic),,,,,TW,high,2026-12-11,3
+FR-RTM-05,fire,Warehouse fire at the Port of Rotterdam,News feed (synthetic),,51.95,4.14,50,,low,2026-12-07,2

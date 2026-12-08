@@ -134,7 +134,7 @@ def test_incident_customer_impact(analyst):
 def test_supplier_profile_lists_tier2(analyst):
     acme = next(s for s in analyst.get("/api/suppliers").json() if s["code"] == "ACME")
     t2 = analyst.get(f"/api/suppliers/{acme['id']}").json()["tier2"]
-    assert {(x["tier2_code"], x["part_number"]) for x in t2} == {("GULF-HOU", "GSK-100"), ("AHMSA-MCV", "BRK-200")}
+    assert {(x["tier2_code"], x["part_number"]) for x in t2} == {("GULF-HOU", "GSK-100"), ("MON-MCV", "BRK-200")}
 
 
 def test_single_points_find_the_hidden_shared_tier2(analyst):

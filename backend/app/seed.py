@@ -299,7 +299,7 @@ def build_csvs(t: date) -> list[tuple[str, str, str]]:
         T2("NORTH-AKR", *GULF, part_number="GSK-100", share_pct=100, verified="yes"),
         T2("SEAL-QRO", *GULF, part_number="GSK-100", share_pct=80, verified="no"),
         T2("FLEX-ELP", *GULF, part_number="HSE-500", share_pct=60, verified="no"),
-        T2("ACME-MTY", "AHMSA-MCV", "Monclova Steel", "Steel coil", "Monclova", "MX", 26.9080, -101.4215,
+        T2("ACME-MTY", "MON-MCV", "Monclova Steel", "Steel coil", "Monclova", "MX", 26.9080, -101.4215,
            part_number="BRK-200", share_pct=100, verified="yes"),
         T2("PV-NSH", "TNF-CHA", "Tennessee Foundry", "Valve body castings", "Chattanooga", "US", 35.0456, -85.3097,
            part_number="VLV-400", share_pct=100, verified="yes"),
