@@ -1,0 +1,10 @@
+site_code,supplier_code,name,city,country,lat,lon
+ACME-MTY,ACME,Acme Monterrey Plant 2,Monterrey,MX,25.6866,-100.3161
+ACME-SAL,ACME,Acme Saltillo,Saltillo,MX,25.4232,-101.0053
+NORTH-AKR,NORTH,Northline Akron,Akron,US,41.0814,-81.519
+SEAL-QRO,SEALTEC,Sealtec Queretaro,Queretaro,MX,20.5888,-100.3899
+PV-NSH,PRECV,Precision Valve Nashville,Nashville,US,36.1627,-86.7816
+FLOW-IND,FLOWC,Flowcore Indianapolis,Indianapolis,US,39.7684,-86.1581
+FLEX-ELP,FLEX,Flexline El Paso,El Paso,US,31.7619,-106.485
+SENS-PEN,SENSX,Sensorix Penang,Penang,MY,5.4141,100.3288
+OMNI-SJC,OMNI,Omni Sensors San Jose,San Jose,US,37.3382,-121.8863

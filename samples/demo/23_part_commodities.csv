@@ -1,0 +1,8 @@
+part_number,commodity,qty_per_unit,passthrough_pct
+GSK-100,EPDM rubber,0.12,100
+HSE-500,EPDM rubber,0.45,80
+BRK-200,Steel HRC,0.0012,100
+VLV-400,Steel HRC,0.0009,100
+VLV-400,Nylon PA66,0.15,100
+CLP-600,Steel HRC,4e-05,100
+SEN-300,Copper,3e-05,50

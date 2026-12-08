@@ -1,0 +1,9 @@
+supplier_code,as_of,source,rating,default_prob_pct,bankruptcy_filing,going_concern,notes
+ACME,2026-05-21,CreditView (synthetic),BB,1.2,,,
+ACME,2026-11-17,CreditView (synthetic),B+,2.6,,,Downgraded after losing a major customer
+SENSX,2026-06-10,CreditView (synthetic),B,3.0,,,
+SENSX,2026-11-27,CreditView (synthetic),CCC+,6.4,,yes,Auditor's going-concern note in the annual report
+NORTH,2026-11-07,CreditView (synthetic),BBB,0.4,,,
+PRECV,2026-10-08,CreditView (synthetic),A-,0.1,,,
+SEALTEC,2026-10-28,CreditView (synthetic),BB-,1.8,,,
+OMNI,2026-11-22,CreditView (synthetic),,4.5,,,"Start-up: no agency rating, model-based estimate"

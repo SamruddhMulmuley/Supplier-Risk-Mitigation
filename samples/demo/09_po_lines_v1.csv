@@ -1,0 +1,12 @@
+po_number,line_number,part_number,plant_code,site_code,qty,uom,order_date,commit_date,arrival_time,confirmed,in_transit,status,buyer
+PO-4488,1,GSK-100,PLT-A,ACME-MTY,200,EA,2026-11-17,2026-12-08,,yes,yes,open,ana.buyer
+PO-4500,1,GSK-100,PLT-A,ACME-MTY,400,EA,2026-11-23,2026-12-10,,yes,no,open,ana.buyer
+PO-4500,2,GSK-100,PLT-A,ACME-MTY,8,BOX,2026-11-23,2026-12-15,10:00,yes,no,open,ana.buyer
+PO-4512,1,GSK-100,PLT-A,ACME-MTY,1200,EA,2026-12-02,2026-12-23,,no,no,open,ana.buyer
+PO-4470,1,BRK-200,PLT-A,ACME-MTY,300,EA,2026-11-07,2026-12-05,,yes,no,open,ana.buyer
+PO-4501,1,BRK-200,PLT-A,ACME-MTY,500,EA,2026-11-27,2026-12-13,,yes,no,open,ana.buyer
+PO-6120,1,GSK-100,PLT-B,SEAL-QRO,600,EA,2026-11-25,2026-12-16,,yes,no,open,raj.planner
+PO-5300,1,VLV-400,PLT-A,PV-NSH,700,EA,2026-11-16,2026-12-12,,yes,no,open,ana.buyer
+PO-5301,1,VLV-400,PLT-A,PV-NSH,700,EA,2026-11-23,2026-12-19,,yes,no,open,ana.buyer
+PO-7710,1,HSE-500,PLT-B,FLEX-ELP,500,EA,2026-11-19,2026-12-14,09:00,yes,no,open,raj.planner
+PO-8800,1,SEN-300,PLT-B,SENS-PEN,900,EA,2026-10-28,2026-12-13,,no,no,open,quinn.sqe

@@ -1,0 +1,11 @@
+part_number,plant_code,site_code,role,approval_status,approved_revision,unit_price,premium_per_unit,activation_days,production_days,transit_days,tooling_status,tooling_lead_days,capacity_pool_code,freight_cost,buyer,min_order_qty,order_multiple
+GSK-100,PLT-A,ACME-MTY,primary,approved,C,4.1,,0,3,2,ready,,,,ana.buyer,,
+GSK-100,PLT-A,NORTH-AKR,alternate,approved,C,4.1,1.2,1,2,2,ready,,NORTH-GSK,180,ana.buyer,,
+GSK-100,PLT-B,SEAL-QRO,primary,approved,C,3.95,,0,4,1,ready,,,,raj.planner,,
+GSK-100,PLT-B,NORTH-AKR,alternate,approved,C,3.95,1.35,1,2,3,ready,,NORTH-GSK,260,raj.planner,,
+BRK-200,PLT-A,ACME-MTY,primary,approved,B,7.8,,0,5,2,ready,,,,ana.buyer,,
+VLV-400,PLT-A,PV-NSH,primary,approved,A,22.0,,0,6,1,ready,,,,ana.buyer,,
+VLV-400,PLT-A,FLOW-IND,alternate,approved,A,22.0,3.1,5,4,3,ready,0,FLOW-VLV,300,ana.buyer,250,50
+HSE-500,PLT-B,FLEX-ELP,primary,approved,E,5.25,,0,3,1,ready,,,,raj.planner,,
+SEN-300,PLT-B,SENS-PEN,primary,approved,D,18.5,,0,10,21,ready,,,,quinn.sqe,,
+SEN-300,PLT-B,OMNI-SJC,alternate,conditional,,,,,,,,,,,quinn.sqe,,

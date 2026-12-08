@@ -1,0 +1,10 @@
+site_code,tier2_code,tier2_name,material,part_number,city,country,lat,lon,share_pct,verified
+ACME-MTY,GULF-HOU,Gulf Elastomers,Elastomer compound,GSK-100,Houston,US,29.7604,-95.3698,100,yes
+NORTH-AKR,GULF-HOU,Gulf Elastomers,Elastomer compound,GSK-100,Houston,US,29.7604,-95.3698,100,yes
+SEAL-QRO,GULF-HOU,Gulf Elastomers,Elastomer compound,GSK-100,Houston,US,29.7604,-95.3698,80,no
+FLEX-ELP,GULF-HOU,Gulf Elastomers,Elastomer compound,HSE-500,Houston,US,29.7604,-95.3698,60,no
+ACME-MTY,AHMSA-MCV,Monclova Steel,Steel coil,BRK-200,Monclova,MX,26.908,-101.4215,100,yes
+PV-NSH,TNF-CHA,Tennessee Foundry,Valve body castings,VLV-400,Chattanooga,US,35.0456,-85.3097,100,yes
+FLOW-IND,OHC-CLE,Ohio Castings,Valve body castings,VLV-400,Cleveland,US,41.4993,-81.6944,100,yes
+SENS-PEN,FAB-KHH,Formosa Microdevices,Pressure sensing die,SEN-300,Kaohsiung,TW,22.6273,120.3014,100,yes
+OMNI-SJC,FAB-KHH,Formosa Microdevices,Pressure sensing die,SEN-300,Kaohsiung,TW,22.6273,120.3014,100,no

@@ -1,0 +1,13 @@
+alembic==1.20.1
+cryptography==51.0.1
+fastapi==0.165.2
+httpx==0.29.0
+pgserver==0.1.4
+psycopg-binary==3.3.9
+psycopg==3.3.9
+pydantic==2.14.4
+PyJWT==2.15.1
+pytest==9.2.0
+python-multipart==0.0.34
+SQLAlchemy==2.1.10
+uvicorn==0.55.0

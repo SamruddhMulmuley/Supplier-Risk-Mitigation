@@ -1,0 +1,9 @@
+supplier_code,name,country,owner
+ACME,Acme Seals & Stampings,MX,ana.buyer
+NORTH,Northline Gaskets,US,ana.buyer
+SEALTEC,Sealtec Industrial,MX,raj.planner
+PRECV,Precision Valve Co.,US,ana.buyer
+FLOWC,Flowcore Controls,US,ana.buyer
+FLEX,Flexline Hose,US,raj.planner
+SENSX,Sensorix,MY,quinn.sqe
+OMNI,Omni Sensors,US,quinn.sqe
